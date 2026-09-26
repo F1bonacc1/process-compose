@@ -35,6 +35,19 @@ processes:
     command: "echo ${UNCLOSED_BRACE"
 `
 
+const completionBaseConfig = `version: "0.5"
+processes:
+  base_proc:
+    command: "echo base"
+`
+
+const completionExtendsConfig = `version: "0.5"
+extends: base.yaml
+processes:
+  top_proc:
+    command: "echo top"
+`
+
 func writeCompletionConfig(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "process-compose.yaml")
@@ -114,6 +127,29 @@ func TestCompleteProcessNamesFromConfig(t *testing.T) {
 			t.Errorf("directive = %d, want NoFileComp", directive)
 		}
 	})
+}
+
+// cobra parses flags twice during `__complete`, so `-f top.yaml` arrives as
+// [top.yaml top.yaml]. Loading top.yaml twice would fail with "base.yaml
+// extends itself" and yield no candidates.
+func TestCompleteProcessNamesFromConfigListedTwice(t *testing.T) {
+	// The helper reads the package-global opts; restore it after the test.
+	orig := opts
+	t.Cleanup(func() { opts = orig })
+
+	dir := t.TempDir()
+	top := filepath.Join(dir, "top.yaml")
+	if err := os.WriteFile(filepath.Join(dir, "base.yaml"), []byte(completionBaseConfig), 0o644); err != nil {
+		t.Fatalf("write base config: %v", err)
+	}
+	if err := os.WriteFile(top, []byte(completionExtendsConfig), 0o644); err != nil {
+		t.Fatalf("write extending config: %v", err)
+	}
+	opts = &loader.LoaderOptions{FileNames: []string{top, top}}
+	got, _ := completeProcessNamesFromConfig(false)(nil, nil, "")
+	if want := []string{"base_proc", "top_proc"}; !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
 }
 
 func TestCompletionEntry(t *testing.T) {

@@ -43,6 +43,15 @@ func completeProcessNamesFromConfig(single bool) func(*cobra.Command, []string, 
 			// what the user wants.
 			return nil, cobra.ShellCompDirectiveDefault
 		}
+		// cobra parses flags twice during completion, and array flags append on
+		// the second pass, so `-f a.yaml` arrives as [a.yaml a.yaml]. Loading a
+		// file twice breaks `extends:` ("... extends itself").
+		seen := make(map[string]bool)
+		opts.FileNames = slices.DeleteFunc(opts.FileNames, func(name string) bool {
+			dup := seen[name]
+			seen[name] = true
+			return dup
+		})
 		// Avoid aborting or printing errors for e.g. unparseable YAML config
 		opts.IsInternalLoader = true
 		project, err := loader.Load(opts)
