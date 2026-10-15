@@ -95,6 +95,9 @@ type ProjectRunner struct {
 	// when the runner is created: like the other project-level settings, a
 	// reload does not change it. Read-only afterwards.
 	startupLimiters map[string]*startupLimiter
+	// shuttingDown is set by ShutDownProject under runProcMutex, so no process
+	// is launched after it has collected the processes to stop.
+	shuttingDown bool
 }
 
 // RestartCall represents an in-flight restart operation
@@ -213,7 +216,10 @@ func (p *ProjectRunner) Run() error {
 			continue
 		}
 		newConf := proc
-		p.runProcess(&newConf)
+		// The only error is a refusal because the project is shutting down.
+		// runProcess has logged the refusal and ended the process, and the
+		// loop goes on so every remaining process gets ended the same way.
+		_ = p.runProcess(&newConf)
 	}
 
 	// Started after the run order, deliberately: a watch registered earlier
@@ -286,7 +292,15 @@ func (p *ProjectRunner) isMainProcess(config *types.ProcessConfig) bool {
 		(config.Name == p.mainProcess || config.ReplicaName == p.mainProcess)
 }
 
-func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
+// errProjectShuttingDown is returned by runProcess when ShutDownProject has
+// already collected the processes to stop, so a process launched now would
+// outlive process-compose.
+var errProjectShuttingDown = errors.New("project is shutting down")
+
+// runProcess registers a new incarnation of the process and launches it in its
+// own goroutine. It returns errProjectShuttingDown, without launching anything,
+// once the project is shutting down.
+func (p *ProjectRunner) runProcess(config *types.ProcessConfig) error {
 	procLogger := p.logger
 	if isStringDefined(config.LogLocation) {
 		procLogger = pclog.NewLogger()
@@ -325,7 +339,22 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 		withProcessTree(p.processTree),
 		withStatePublisher(p.publishProcessState),
 	)
-	p.addRunningProcess(process)
+	// Registering under the same lock as the shuttingDown check means
+	// ShutDownProject either finds the process in runningProcesses and stops
+	// it, or runProcess sees shuttingDown and refuses to launch it.
+	p.runProcMutex.Lock()
+	if p.shuttingDown {
+		p.runProcMutex.Unlock()
+		log.Info().Msgf("Process %s won't run: the project is shutting down", process.getName())
+		// newIncarnationState has already replaced the stored state with a
+		// fresh Pending one. End the refused process, as the aborted wait path
+		// below does, so that state does not read as Pending forever.
+		process.onProcessEnd(types.ProcessStateTerminating)
+		return fmt.Errorf("process %s won't run: %w", process.getName(), errProjectShuttingDown)
+	}
+	p.runningProcesses[process.getName()] = process
+	p.runProcMutex.Unlock()
+
 	go func(proc *Process) {
 		defer proc.onTerminated()
 		if waitErr := p.waitToStart(proc); waitErr != nil {
@@ -362,6 +391,8 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 			p.procCompleteChannel <- count
 		}
 	}(process)
+
+	return nil
 }
 
 // errWaitAborted is returned by waitToStart when the waiting process was shut
@@ -775,7 +806,9 @@ func (p *ProjectRunner) StartProcess(name string) error {
 		return fmt.Errorf("process %s is already running", name)
 	}
 	if processConfig, ok := p.project.Processes[name]; ok {
-		p.runProcess(&processConfig)
+		if err := p.runProcess(&processConfig); err != nil {
+			return err
+		}
 		// Resume schedule if it was paused (e.g. initially disabled)
 		if s := p.processScheduler.Load(); s != nil && s.IsScheduled(name) {
 			if err := s.ResumeProcess(name); err != nil {
@@ -1178,8 +1211,7 @@ func (p *ProjectRunner) launchUnlessStopped(name string, epoch uint64) error {
 	if !ok {
 		return fmt.Errorf("no such process: %s", name)
 	}
-	p.runProcess(&processConfig)
-	return nil
+	return p.runProcess(&processConfig)
 }
 
 func (p *ProjectRunner) GetProcessInfo(name string) (*types.ProcessConfig, error) {
@@ -1332,6 +1364,7 @@ func (p *ProjectRunner) ShutDownProject() error {
 	p.stopWatcher()
 
 	p.runProcMutex.Lock()
+	p.shuttingDown = true
 	shutdownOrder := []*Process{}
 	if p.isOrderedShutdown {
 		err := p.project.WithProcesses([]string{}, func(process types.ProcessConfig) error {
@@ -1636,7 +1669,9 @@ func (p *ProjectRunner) addProcessAndRun(proc types.ProcessConfig) {
 	if proc.Schedule.IsScheduled() {
 		p.scheduleProcess(proc.ReplicaName, proc)
 	} else if !proc.IsDeferred() {
-		p.runProcess(&proc)
+		// The only error is a refusal because the project is shutting down,
+		// which runProcess has already logged.
+		_ = p.runProcess(&proc)
 	}
 	// UpdateProject routes every add, update and scale-up through here, so this
 	// single hook keeps the watcher reconciled across reloads.
