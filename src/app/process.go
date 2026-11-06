@@ -925,11 +925,8 @@ func (p *Process) handleOutput(pipe io.ReadCloser, output string, handler func(m
 				Msgf("error reading from %s", output)
 			break
 		}
-		if p.procConf.ReadyLogLine != "" && p.procState.Health == types.ProcessHealthUnknown && strings.Contains(line, p.procConf.ReadyLogLine) {
-			// setProcHealth takes stateMtx, updates Health and (for Ready)
-			// records ProcessReadyTime atomically.
-			p.setProcHealth(types.ProcessHealthReady)
-			p.cancelReadyLogFunc(nil)
+		if p.procConf.ReadyLogLine != "" && strings.Contains(line, p.procConf.ReadyLogLine) {
+			p.onReadyLogLine()
 		}
 		p.checkElevatedProcOutput(line)
 		handler(strings.TrimSuffix(line, "\n"))
@@ -1290,24 +1287,59 @@ func (p *Process) setExitCodeLocked(code int) {
 
 func (p *Process) setProcHealth(health string) {
 	p.stateMtx.Lock()
+	ev, changed := p.setProcHealthLocked(health)
+	p.stateMtx.Unlock()
+	if changed {
+		p.publishLocked(ev)
+	}
+}
+
+// setProcHealthFrom is setProcHealth applied only while Health equals from.
+// The check and the update happen under one stateMtx hold.
+func (p *Process) setProcHealthFrom(from, health string) {
+	p.stateMtx.Lock()
+	if p.procState.Health != from {
+		p.stateMtx.Unlock()
+		return
+	}
+	ev, changed := p.setProcHealthLocked(health)
+	p.stateMtx.Unlock()
+	if changed {
+		p.publishLocked(ev)
+	}
+}
+
+// setProcHealthLocked updates Health and, on the first Ready, records
+// ProcessReadyTime. It returns the event to publish once stateMtx is released,
+// and whether Health changed. The caller must hold stateMtx.
+func (p *Process) setProcHealthLocked(health string) (types.ProcessStateEvent, bool) {
 	prev := p.procState.Health
 	p.procState.Health = health
 	if health == types.ProcessHealthReady && p.procState.ProcessReadyTime == nil {
 		now := time.Now()
 		p.procState.ProcessReadyTime = &now
 	}
-	changed := prev != health
-	var ev types.ProcessStateEvent
-	if changed {
-		ev = p.snapshotEventLocked()
-		if health == types.ProcessHealthReady {
-			p.notifyReadinessLocked()
-		}
+	if prev == health {
+		return types.ProcessStateEvent{}, false
 	}
-	p.stateMtx.Unlock()
-	if changed {
-		p.publishLocked(ev)
+	ev := p.snapshotEventLocked()
+	if health == types.ProcessHealthReady {
+		p.notifyReadinessLocked()
 	}
+	return ev, true
+}
+
+// onReadyLogLine handles an output line that contains ready_log_line. The line
+// always releases process_log_ready dependents. When a readiness probe is
+// configured, the probe alone decides Health, so the line must neither mark
+// the process ready ahead of the probe nor be ignored because the probe has
+// already reported NotReady. Without a probe, the line marks the process ready,
+// and does so again after each restart resets Health to Unknown.
+func (p *Process) onReadyLogLine() {
+	if p.readyProber == nil {
+		p.setProcHealthFrom(types.ProcessHealthUnknown, types.ProcessHealthReady)
+	}
+	p.cancelReadyLogFunc(nil)
 }
 
 // markWontBeReady records that the process can no longer become ready and

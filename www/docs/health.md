@@ -52,6 +52,8 @@ processes:
       failure_threshold: 3
 ```
 
+A readiness probe can be combined with a `ready_log_line`, so that one dependent waits for the log line and another waits for the probe. See [Combining with a Readiness Probe](launcher.md#combining-with-a-readiness-probe).
+
 Each probe type (`liveness_probe` or `readiness_probe`) can be configured to use one of the 2 mutually exclusive modes:
 
 1. `exec`: Will run a configured `command` and based on the `exit code` decide if the process is in a correct state. 0 indicates success. Any other value indicates failure.

@@ -155,7 +155,37 @@ processes:
     ready_log_line: "ready to accept connections" # equal to *.ready to accept connections.*\n regex
 ```
 
-> :bulb: `ready_log_line` and readiness probe are incompatible and can't be used at the same time.
+##### Combining with a Readiness Probe
+
+`ready_log_line` can be used together with a [readiness probe](health.md#readiness-probe). The log line then only releases `process_log_ready` dependents, and the readiness probe alone decides whether the process is healthy (`process_healthy`). This helps when a process reports that it has started long before it can pass its health check, for example a database that needs a separate init step first:
+
+```yaml
+processes:
+  db:
+    command: start-db
+    ready_log_line: "joined cluster"
+    readiness_probe:
+      exec:
+        command: check-db-health
+      period_seconds: 5
+      failure_threshold: 24
+
+  db-init:
+    command: init-db
+    depends_on:
+      db:
+        condition: process_log_ready
+
+  app:
+    command: start-app
+    depends_on:
+      db:
+        condition: process_healthy
+      db-init:
+        condition: process_completed_successfully
+```
+
+> :bulb: The readiness probe starts with the process, not after the log line. If it can't pass until `db-init` finishes, make sure `failure_threshold` × `period_seconds` covers the init time. Otherwise the process is stopped when the probe gives up, and restarted only if its `availability` policy says so.
 
 ## Run only specific processes
 

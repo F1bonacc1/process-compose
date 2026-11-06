@@ -700,7 +700,7 @@
                         "type": "string"
                     },
                     "process_ready_time": {
-                        "description": "ProcessReadyTime is the wall-clock time the process became ready. For\nprocesses with a readiness probe or a `ready_log_line`, this is set when\nthe probe succeeds / the line is observed. For processes without any\nreadiness probe, it equals ProcessStartTime.",
+                        "description": "ProcessReadyTime is the wall-clock time the process became ready. For\nprocesses with a readiness probe, this is set when the probe first\nsucceeds, even if a `ready_log_line` is also defined. For processes with\nonly a `ready_log_line`, it is set when the line is observed. For\nprocesses with neither, it equals ProcessStartTime.",
                         "type": "string"
                     },
                     "process_start_time": {

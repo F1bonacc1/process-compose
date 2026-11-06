@@ -142,17 +142,6 @@ func validateHealthDependencyHasHealthCheck(p *types.Project) error {
 	return nil
 }
 
-func validateNoIncompatibleHealthChecks(p *types.Project) error {
-	for procName, proc := range p.Processes {
-		if proc.ReadinessProbe != nil && proc.ReadyLogLine != "" {
-			errStr := fmt.Sprintf("'ready_log_line' and readiness probe defined in '%s' are incompatible", procName)
-			log.Error().Msg(errStr)
-			return errors.New(errStr)
-		}
-	}
-	return nil
-}
-
 func validateDependencyIsEnabled(p *types.Project) error {
 	for procName, proc := range p.Processes {
 		for depName := range proc.DependsOn {

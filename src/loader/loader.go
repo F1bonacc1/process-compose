@@ -100,7 +100,6 @@ func Load(opts *LoaderOptions) (*types.Project, error) {
 		validatePlatformCompatibility,
 		validateHealthDependencyHasHealthCheck,
 		validateDependencyIsEnabled,
-		validateNoIncompatibleHealthChecks,
 		validateScheduledProcessScaling,
 		validateWatchConfig,
 		validateMCPConfig,

@@ -1,6 +1,7 @@
 package loader
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -218,5 +219,47 @@ func TestLoad_ReloadAfterExtends(t *testing.T) {
 	}
 	if _, err := Load(opts2); err != nil {
 		t.Fatalf("reload after extends failed: %v", err)
+	}
+}
+
+// A ready_log_line can gate process_log_ready dependents while a readiness
+// probe gates process_healthy dependents of the same process (#531).
+func TestLoad_ReadyLogLineWithReadinessProbe(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "process-compose.yaml")
+	yaml := `
+processes:
+  db:
+    command: "echo booted && sleep 10"
+    ready_log_line: "booted"
+    readiness_probe:
+      exec:
+        command: "true"
+  init:
+    command: "echo init"
+    depends_on:
+      db:
+        condition: process_log_ready
+  app:
+    command: "sleep 10"
+    depends_on:
+      db:
+        condition: process_healthy
+      init:
+        condition: process_completed_successfully
+`
+	if err := os.WriteFile(file, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	project, err := Load(&LoaderOptions{
+		FileNames:        []string{file},
+		IsInternalLoader: true,
+	})
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	db := project.Processes["db"]
+	if db.ReadyLogLine != "booted" || db.ReadinessProbe == nil {
+		t.Errorf("db lost its ready_log_line or readiness probe: line=%q probe=%v", db.ReadyLogLine, db.ReadinessProbe)
 	}
 }

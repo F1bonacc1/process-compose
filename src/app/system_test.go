@@ -1109,6 +1109,68 @@ func TestSystem_TestReadyLineWithSkipped(t *testing.T) {
 
 }
 
+// TestSystem_ReadyLineWithReadinessProbe covers a server that prints a boot
+// line long before its readiness probe can pass, because the probe only
+// succeeds once a sibling init process has run (#531). The init process waits
+// for the boot line, and the app waits for both the probe and the init.
+func TestSystem_ReadyLineWithReadinessProbe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipping on Windows: readiness probe uses POSIX test")
+	}
+	marker := filepath.Join(t.TempDir(), "initialized")
+	shell := command.DefaultShellConfig()
+	project := &types.Project{
+		ShellConfig: shell,
+		Processes: map[string]types.ProcessConfig{
+			"db": {
+				Name:        "db",
+				ReplicaName: "db",
+				Executable:  shell.ShellCommand,
+				// The probe fails at least once before the boot line appears.
+				Args:         []string{shell.ShellArgument, getSleepCommand(1.5) + " && echo booted && " + getSleepCommand(10)},
+				ReadyLogLine: "booted",
+				ReadinessProbe: &health.Probe{
+					Exec:             &health.ExecProbe{Command: "test -f " + marker},
+					PeriodSeconds:    1,
+					FailureThreshold: 10,
+				},
+			},
+			"init": {
+				Name:        "init",
+				ReplicaName: "init",
+				Executable:  shell.ShellCommand,
+				Args:        []string{shell.ShellArgument, "touch " + marker},
+				DependsOn: map[string]types.ProcessDependency{
+					"db": {Condition: types.ProcessConditionLogReady},
+				},
+			},
+			"app": {
+				Name:        "app",
+				ReplicaName: "app",
+				Executable:  shell.ShellCommand,
+				Args:        []string{shell.ShellArgument, getSleepCommand(10)},
+				DependsOn: map[string]types.ProcessDependency{
+					"db":   {Condition: types.ProcessConditionHealthy},
+					"init": {Condition: types.ProcessConditionCompletedSuccessfully},
+				},
+			},
+		},
+	}
+	runner, err := NewProjectRunner(&ProjectOpts{project: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = runner.Run()
+	}()
+	t.Cleanup(func() {
+		_ = runner.ShutDownProject()
+	})
+
+	waitForProcessState(t, runner, "init", types.ProcessStateCompleted, 5*time.Second)
+	waitForProcessState(t, runner, "app", types.ProcessStateRunning, 5*time.Second)
+}
+
 func TestUpdateProject(t *testing.T) {
 	proc1 := "process1"
 	proc2 := "process2"

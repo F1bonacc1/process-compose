@@ -357,9 +357,10 @@ type ProcessState struct {
 	// running/launched state. Used by `process-compose analyze critical-chain`.
 	ProcessStartTime *time.Time `json:"process_start_time,omitempty"`
 	// ProcessReadyTime is the wall-clock time the process became ready. For
-	// processes with a readiness probe or a `ready_log_line`, this is set when
-	// the probe succeeds / the line is observed. For processes without any
-	// readiness probe, it equals ProcessStartTime.
+	// processes with a readiness probe, this is set when the probe first
+	// succeeds, even if a `ready_log_line` is also defined. For processes with
+	// only a `ready_log_line`, it is set when the line is observed. For
+	// processes with neither, it equals ProcessStartTime.
 	ProcessReadyTime *time.Time `json:"process_ready_time,omitempty"`
 	// ProcessEndTime is the wall-clock time the process ended (completed,
 	// errored, terminated, or was skipped).
