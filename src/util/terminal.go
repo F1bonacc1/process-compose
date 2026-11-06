@@ -2,8 +2,10 @@ package util
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/rs/zerolog/log"
+	"golang.org/x/term"
 )
 
 type projectNamer interface{ GetProjectName() (string, error) }
@@ -18,4 +20,13 @@ func SetProjectNameAsTerminalTitle(n projectNamer) {
 	SetTerminalTitle(name)
 }
 
-func SetTerminalTitle(title string) { fmt.Printf("\033]0;process-compose: %s\007", title) }
+// SetTerminalTitle sets the terminal window title. It writes nothing when
+// stdout is not a terminal, so piped or redirected output stays clean.
+func SetTerminalTitle(title string) {
+	// Read os.Stdout at call time: MCP stdio mode and quiet() reassign it.
+	out := os.Stdout
+	if !term.IsTerminal(int(out.Fd())) {
+		return
+	}
+	fmt.Fprintf(out, "\033]0;process-compose: %s\007", title)
+}

@@ -1,35 +1,35 @@
 package util
 
 import (
-	"bytes"
-	"errors"
 	"io"
 	"os"
 	"testing"
 )
 
-func TestSetTerminalTitle(t *testing.T) {
-	// Capture stdout
+// TestSetTerminalTitleNotATerminal is a regression test for issue #583: when
+// stdout is piped or redirected, the title escape must not be written, or it
+// corrupts the output of `process-compose run`.
+func TestSetTerminalTitleNotATerminal(t *testing.T) {
 	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("Failed to create pipe: %v", err)
+	}
+	defer r.Close()
 	os.Stdout = w
 
-	title := "test-title"
-	SetTerminalTitle(title)
+	SetTerminalTitle("test-title")
+	SetProjectNameAsTerminalTitle(&mockProjectNamer{name: "my-project"})
 
 	w.Close()
 	os.Stdout = oldStdout
 
-	var buf bytes.Buffer
-	_, err := io.Copy(&buf, r)
+	output, err := io.ReadAll(r)
 	if err != nil {
-		t.Fatalf("Failed to copy from pipe: %v", err)
+		t.Fatalf("Failed to read from pipe: %v", err)
 	}
-	output := buf.String()
-
-	expected := "\033]0;process-compose: test-title\007"
-	if output != expected {
-		t.Errorf("SetTerminalTitle() = %q, want %q", output, expected)
+	if len(output) != 0 {
+		t.Errorf("wrote %q to a non-terminal stdout, want nothing", output)
 	}
 }
 
@@ -40,55 +40,4 @@ type mockProjectNamer struct {
 
 func (m *mockProjectNamer) GetProjectName() (string, error) {
 	return m.name, m.err
-}
-
-func TestSetProjectNameAsTerminalTitle(t *testing.T) {
-	tests := []struct {
-		name           string
-		mockName       string
-		mockErr        error
-		expectedOutput string
-	}{
-		{
-			name:           "Success",
-			mockName:       "my-project",
-			mockErr:        nil,
-			expectedOutput: "\033]0;process-compose: my-project\007",
-		},
-		{
-			name:           "Error",
-			mockName:       "",
-			mockErr:        errors.New("some error"),
-			expectedOutput: "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Capture stdout
-			oldStdout := os.Stdout
-			r, w, _ := os.Pipe()
-			os.Stdout = w
-
-			mock := &mockProjectNamer{
-				name: tt.mockName,
-				err:  tt.mockErr,
-			}
-			SetProjectNameAsTerminalTitle(mock)
-
-			w.Close()
-			os.Stdout = oldStdout
-
-			var buf bytes.Buffer
-			_, err := io.Copy(&buf, r)
-			if err != nil {
-				t.Fatalf("Failed to copy from pipe: %v", err)
-			}
-			output := buf.String()
-
-			if output != tt.expectedOutput {
-				t.Errorf("SetProjectNameAsTerminalTitle() output = %q, want %q", output, tt.expectedOutput)
-			}
-		})
-	}
 }
