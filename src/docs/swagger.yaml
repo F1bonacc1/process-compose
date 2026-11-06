@@ -4,33 +4,46 @@ components:
             properties:
                 error:
                     type: string
+            required:
+                - error
             type: object
         api.LogsResponse:
             properties:
                 logs:
                     items:
                         type: string
+                    nullable: true
                     type: array
+            required:
+                - logs
             type: object
         api.NameResponse:
             properties:
                 name:
                     type: string
+            required:
+                - name
             type: object
         api.ProjectNameResponse:
             properties:
                 projectName:
                     type: string
+            required:
+                - projectName
             type: object
         api.SendKeysRequest:
             properties:
                 keys:
                     type: string
+            required:
+                - keys
             type: object
         api.StatusResponse:
             properties:
                 status:
                     type: string
+            required:
+                - status
             type: object
         health.ExecProbe:
             properties:
@@ -100,7 +113,10 @@ components:
                 nodes:
                     additionalProperties:
                         $ref: '#/components/schemas/types.DependencyNode'
+                    nullable: true
                     type: object
+            required:
+                - nodes
             type: object
         types.DependencyNode:
             properties:
@@ -112,6 +128,10 @@ components:
                     type: string
                 process_status:
                     type: string
+            required:
+                - is_ready
+                - name
+                - process_status
             type: object
         types.DependsOnConfig:
             additionalProperties:
@@ -225,6 +245,11 @@ components:
                     type: integer
                 totalAllocated:
                     type: integer
+            required:
+                - allocated
+                - gcCycles
+                - systemMemory
+                - totalAllocated
             type: object
         types.MonitorFor:
             enum:
@@ -353,6 +378,9 @@ components:
                     $ref: '#/components/schemas/types.WatchConfig'
                 workingDir:
                     type: string
+            required:
+                - name
+                - replicaName
             type: object
         types.ProcessDependency:
             properties:
@@ -369,11 +397,17 @@ components:
                 tcp_ports:
                     items:
                         type: integer
+                    nullable: true
                     type: array
                 udp_ports:
                     items:
                         type: integer
+                    nullable: true
                     type: array
+            required:
+                - name
+                - tcp_ports
+                - udp_ports
             type: object
         types.ProcessState:
             properties:
@@ -449,19 +483,39 @@ components:
                     type: string
                 watch_trigger_time:
                     type: string
+            required:
+                - age
+                - cpu
+                - exit_code
+                - has_ready_probe
+                - is_elevated
+                - is_ready
+                - is_running
+                - mem
+                - name
+                - namespace
+                - password_provided
+                - pid
+                - restarts
+                - status
+                - system_time
             type: object
         types.ProcessesState:
             properties:
                 data:
                     items:
                         $ref: '#/components/schemas/types.ProcessState'
+                    nullable: true
                     type: array
+            required:
+                - data
             type: object
         types.ProjectState:
             properties:
                 fileNames:
                     items:
                         type: string
+                    nullable: true
                     type: array
                 memoryState:
                     $ref: '#/components/schemas/types.MemoryState'
@@ -479,6 +533,15 @@ components:
                     type: string
                 version:
                     type: string
+            required:
+                - fileNames
+                - processNum
+                - projectName
+                - runningProcessNum
+                - startTime
+                - upTime
+                - userName
+                - version
             type: object
         types.RestartPolicy:
             enum:

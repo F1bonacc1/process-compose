@@ -9,9 +9,9 @@ import (
 
 // DependencyNode represents a process in the dependency graph
 type DependencyNode struct {
-	Name      string                    `json:"name" yaml:"name"`
-	Status    string                    `json:"process_status" yaml:"process_status"`
-	IsReady   string                    `json:"is_ready" yaml:"is_ready"`
+	Name      string                    `json:"name" validate:"required" yaml:"name"`
+	Status    string                    `json:"process_status" validate:"required" yaml:"process_status"`
+	IsReady   string                    `json:"is_ready" validate:"required" yaml:"is_ready"`
 	DependsOn map[string]DependencyLink `json:"depends_on,omitempty" yaml:"depends_on,omitempty" swaggertype:"object"`
 }
 
@@ -24,7 +24,7 @@ type DependencyLink struct {
 // DependencyGraph represents the full process dependency structure
 type DependencyGraph struct {
 	AllNodes map[string]*DependencyNode `json:"-" yaml:"-"`
-	Nodes    map[string]*DependencyNode `json:"nodes" yaml:"nodes"`
+	Nodes    map[string]*DependencyNode `json:"nodes" validate:"required" extensions:"x-nullable" yaml:"nodes"`
 }
 
 // NewDependencyGraph creates an empty dependency graph

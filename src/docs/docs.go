@@ -1069,6 +1069,9 @@ const docTemplate = `{
     "definitions": {
         "api.ErrorResponse": {
             "type": "object",
+            "required": [
+                "error"
+            ],
             "properties": {
                 "error": {
                     "type": "string"
@@ -1077,17 +1080,24 @@ const docTemplate = `{
         },
         "api.LogsResponse": {
             "type": "object",
+            "required": [
+                "logs"
+            ],
             "properties": {
                 "logs": {
                     "type": "array",
                     "items": {
                         "type": "string"
-                    }
+                    },
+                    "x-nullable": true
                 }
             }
         },
         "api.NameResponse": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -1096,6 +1106,9 @@ const docTemplate = `{
         },
         "api.ProjectNameResponse": {
             "type": "object",
+            "required": [
+                "projectName"
+            ],
             "properties": {
                 "projectName": {
                     "type": "string"
@@ -1104,6 +1117,9 @@ const docTemplate = `{
         },
         "api.SendKeysRequest": {
             "type": "object",
+            "required": [
+                "keys"
+            ],
             "properties": {
                 "keys": {
                     "type": "string"
@@ -1112,6 +1128,9 @@ const docTemplate = `{
         },
         "api.StatusResponse": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "status": {
                     "type": "string"
@@ -1209,17 +1228,26 @@ const docTemplate = `{
         },
         "types.DependencyGraph": {
             "type": "object",
+            "required": [
+                "nodes"
+            ],
             "properties": {
                 "nodes": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/types.DependencyNode"
-                    }
+                    },
+                    "x-nullable": true
                 }
             }
         },
         "types.DependencyNode": {
             "type": "object",
+            "required": [
+                "is_ready",
+                "name",
+                "process_status"
+            ],
             "properties": {
                 "depends_on": {
                     "type": "object"
@@ -1380,6 +1408,12 @@ const docTemplate = `{
         },
         "types.MemoryState": {
             "type": "object",
+            "required": [
+                "allocated",
+                "gcCycles",
+                "systemMemory",
+                "totalAllocated"
+            ],
             "properties": {
                 "allocated": {
                     "type": "integer"
@@ -1432,6 +1466,10 @@ const docTemplate = `{
         },
         "types.ProcessConfig": {
             "type": "object",
+            "required": [
+                "name",
+                "replicaName"
+            ],
             "properties": {
                 "args": {
                     "type": "array",
@@ -1594,6 +1632,11 @@ const docTemplate = `{
         },
         "types.ProcessPorts": {
             "type": "object",
+            "required": [
+                "name",
+                "tcp_ports",
+                "udp_ports"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -1602,18 +1645,37 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "type": "integer"
-                    }
+                    },
+                    "x-nullable": true
                 },
                 "udp_ports": {
                     "type": "array",
                     "items": {
                         "type": "integer"
-                    }
+                    },
+                    "x-nullable": true
                 }
             }
         },
         "types.ProcessState": {
             "type": "object",
+            "required": [
+                "age",
+                "cpu",
+                "exit_code",
+                "has_ready_probe",
+                "is_elevated",
+                "is_ready",
+                "is_running",
+                "mem",
+                "name",
+                "namespace",
+                "password_provided",
+                "pid",
+                "restarts",
+                "status",
+                "system_time"
+            ],
             "properties": {
                 "age": {
                     "type": "integer"
@@ -1702,23 +1764,38 @@ const docTemplate = `{
         },
         "types.ProcessesState": {
             "type": "object",
+            "required": [
+                "data"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/types.ProcessState"
-                    }
+                    },
+                    "x-nullable": true
                 }
             }
         },
         "types.ProjectState": {
             "type": "object",
+            "required": [
+                "fileNames",
+                "processNum",
+                "projectName",
+                "runningProcessNum",
+                "startTime",
+                "upTime",
+                "userName",
+                "version"
+            ],
             "properties": {
                 "fileNames": {
                     "type": "array",
                     "items": {
                         "type": "string"
-                    }
+                    },
+                    "x-nullable": true
                 },
                 "memoryState": {
                     "$ref": "#/definitions/types.MemoryState"

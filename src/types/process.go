@@ -26,7 +26,7 @@ type (
 	Environment   []string
 	EnvCmd        map[string]string
 	ProcessConfig struct {
-		Name                    string              `yaml:",omitempty" json:"name,omitempty"`
+		Name                    string              `yaml:",omitempty" json:"name,omitempty" validate:"required"`
 		Extends                 string              `yaml:"extends,omitempty" json:"extends,omitempty"`
 		Disabled                bool                `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 		IsDaemon                bool                `yaml:"is_daemon,omitempty" json:"isDaemon,omitempty"`
@@ -58,7 +58,7 @@ type (
 		DisableDotEnv           bool                `yaml:"is_dotenv_disabled,omitempty" json:"disableDotEnv,omitempty"`
 		OriginalConfig          string              `yaml:"original_config,omitempty" json:"originalConfig,omitempty"`
 		ReplicaNum              int                 `yaml:"replica_num,omitempty" json:"replicaNum,omitempty"`
-		ReplicaName             string              `yaml:"replica_name,omitempty" json:"replicaName,omitempty"`
+		ReplicaName             string              `yaml:"replica_name,omitempty" json:"replicaName,omitempty" validate:"required"`
 		Executable              string              `yaml:"executable,omitempty" json:"executable,omitempty"`
 		Args                    []string            `yaml:"args,omitempty" json:"args,omitempty"`
 		Schedule                *ScheduleConfig     `yaml:"schedule,omitempty" json:"schedule,omitempty"`
@@ -324,22 +324,22 @@ func NewProcessState(proc *ProcessConfig) *ProcessState {
 }
 
 type ProcessState struct {
-	Name             string        `json:"name"`
-	Namespace        Namespaces    `json:"namespace"`
-	Status           string        `json:"status"`
-	SystemTime       string        `json:"system_time"`
-	Age              time.Duration `json:"age" swaggertype:"primitive,integer"`
-	Health           string        `json:"is_ready"`
-	HasHealthProbe   bool          `json:"has_ready_probe"`
-	Restarts         int           `json:"restarts"`
-	ExitCode         int           `json:"exit_code"`
+	Name             string        `json:"name" validate:"required"`
+	Namespace        Namespaces    `json:"namespace" validate:"required"`
+	Status           string        `json:"status" validate:"required"`
+	SystemTime       string        `json:"system_time" validate:"required"`
+	Age              time.Duration `json:"age" validate:"required" swaggertype:"primitive,integer"`
+	Health           string        `json:"is_ready" validate:"required"`
+	HasHealthProbe   bool          `json:"has_ready_probe" validate:"required"`
+	Restarts         int           `json:"restarts" validate:"required"`
+	ExitCode         int           `json:"exit_code" validate:"required"`
 	SuccessExitCodes []int         `json:"success_exit_codes,omitempty"`
-	Pid              int           `json:"pid"`
-	IsElevated       bool          `json:"is_elevated"`
-	PasswordProvided bool          `json:"password_provided"`
-	Mem              int64         `json:"mem"`
-	CPU              float64       `json:"cpu"`
-	IsRunning        bool          `json:"is_running"`
+	Pid              int           `json:"pid" validate:"required"`
+	IsElevated       bool          `json:"is_elevated" validate:"required"`
+	PasswordProvided bool          `json:"password_provided" validate:"required"`
+	Mem              int64         `json:"mem" validate:"required"`
+	CPU              float64       `json:"cpu" validate:"required"`
+	IsRunning        bool          `json:"is_running" validate:"required"`
 	NextRunTime      *time.Time    `json:"next_run_time,omitempty"`
 	LastActivityTime *time.Time    `json:"last_activity_time,omitempty"`
 	// IsWatched reports whether an active file watcher is armed for this
@@ -367,13 +367,13 @@ type ProcessState struct {
 }
 
 type ProcessPorts struct {
-	Name     string   `json:"name"`
-	TcpPorts []uint16 `json:"tcp_ports"`
-	UdpPorts []uint16 `json:"udp_ports"`
+	Name     string   `json:"name" validate:"required"`
+	TcpPorts []uint16 `json:"tcp_ports" validate:"required" extensions:"x-nullable"`
+	UdpPorts []uint16 `json:"udp_ports" validate:"required" extensions:"x-nullable"`
 }
 
 type ProcessesState struct {
-	States []ProcessState `json:"data"`
+	States []ProcessState `json:"data" validate:"required" extensions:"x-nullable"`
 }
 
 // ProcessStateEvent is published whenever a process's observable state

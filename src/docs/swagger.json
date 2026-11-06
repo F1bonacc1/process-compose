@@ -7,6 +7,9 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "error"
+                ],
                 "type": "object"
             },
             "api.LogsResponse": {
@@ -15,9 +18,13 @@
                         "items": {
                             "type": "string"
                         },
+                        "nullable": true,
                         "type": "array"
                     }
                 },
+                "required": [
+                    "logs"
+                ],
                 "type": "object"
             },
             "api.NameResponse": {
@@ -26,6 +33,9 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "name"
+                ],
                 "type": "object"
             },
             "api.ProjectNameResponse": {
@@ -34,6 +44,9 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "projectName"
+                ],
                 "type": "object"
             },
             "api.SendKeysRequest": {
@@ -42,6 +55,9 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "keys"
+                ],
                 "type": "object"
             },
             "api.StatusResponse": {
@@ -50,6 +66,9 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "status"
+                ],
                 "type": "object"
             },
             "health.ExecProbe": {
@@ -147,9 +166,13 @@
                         "additionalProperties": {
                             "$ref": "#/components/schemas/types.DependencyNode"
                         },
+                        "nullable": true,
                         "type": "object"
                     }
                 },
+                "required": [
+                    "nodes"
+                ],
                 "type": "object"
             },
             "types.DependencyNode": {
@@ -167,6 +190,11 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "is_ready",
+                    "name",
+                    "process_status"
+                ],
                 "type": "object"
             },
             "types.DependsOnConfig": {
@@ -327,6 +355,12 @@
                         "type": "integer"
                     }
                 },
+                "required": [
+                    "allocated",
+                    "gcCycles",
+                    "systemMemory",
+                    "totalAllocated"
+                ],
                 "type": "object"
             },
             "types.MonitorFor": {
@@ -512,6 +546,10 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "name",
+                    "replicaName"
+                ],
                 "type": "object"
             },
             "types.ProcessDependency": {
@@ -535,15 +573,22 @@
                         "items": {
                             "type": "integer"
                         },
+                        "nullable": true,
                         "type": "array"
                     },
                     "udp_ports": {
                         "items": {
                             "type": "integer"
                         },
+                        "nullable": true,
                         "type": "array"
                     }
                 },
+                "required": [
+                    "name",
+                    "tcp_ports",
+                    "udp_ports"
+                ],
                 "type": "object"
             },
             "types.ProcessState": {
@@ -632,6 +677,23 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "age",
+                    "cpu",
+                    "exit_code",
+                    "has_ready_probe",
+                    "is_elevated",
+                    "is_ready",
+                    "is_running",
+                    "mem",
+                    "name",
+                    "namespace",
+                    "password_provided",
+                    "pid",
+                    "restarts",
+                    "status",
+                    "system_time"
+                ],
                 "type": "object"
             },
             "types.ProcessesState": {
@@ -640,9 +702,13 @@
                         "items": {
                             "$ref": "#/components/schemas/types.ProcessState"
                         },
+                        "nullable": true,
                         "type": "array"
                     }
                 },
+                "required": [
+                    "data"
+                ],
                 "type": "object"
             },
             "types.ProjectState": {
@@ -651,6 +717,7 @@
                         "items": {
                             "type": "string"
                         },
+                        "nullable": true,
                         "type": "array"
                     },
                     "memoryState": {
@@ -678,6 +745,16 @@
                         "type": "string"
                     }
                 },
+                "required": [
+                    "fileNames",
+                    "processNum",
+                    "projectName",
+                    "runningProcessNum",
+                    "startTime",
+                    "upTime",
+                    "userName",
+                    "version"
+                ],
                 "type": "object"
             },
             "types.RestartPolicy": {
