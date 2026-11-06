@@ -71,6 +71,23 @@
                 ],
                 "type": "object"
             },
+            "command.ShellConfig": {
+                "properties": {
+                    "elevatedShellArg": {
+                        "type": "string"
+                    },
+                    "elevatedShellCmd": {
+                        "type": "string"
+                    },
+                    "shellArgument": {
+                        "type": "string"
+                    },
+                    "shellCommand": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "health.ExecProbe": {
                 "properties": {
                     "command": {
@@ -200,6 +217,12 @@
             "types.DependsOnConfig": {
                 "additionalProperties": {
                     "$ref": "#/components/schemas/types.ProcessDependency"
+                },
+                "type": "object"
+            },
+            "types.EnvCmd": {
+                "additionalProperties": {
+                    "type": "string"
                 },
                 "type": "object"
             },
@@ -339,6 +362,36 @@
                     "MCPProcessTypeTool",
                     "MCPProcessTypeResource"
                 ]
+            },
+            "types.MCPServerConfig": {
+                "properties": {
+                    "exposeControlTools": {
+                        "description": "Optional: when true, expose built-in pc_* control tools",
+                        "type": "boolean"
+                    },
+                    "host": {
+                        "type": "string"
+                    },
+                    "port": {
+                        "type": "integer"
+                    },
+                    "timeout": {
+                        "description": "Optional: defaults to \"5m\"",
+                        "type": "string"
+                    },
+                    "transport": {
+                        "description": "Optional: defaults to \"sse\"",
+                        "type": "string"
+                    },
+                    "trustedHosts": {
+                        "description": "Optional: extra Host/Origin names trusted by the SSE listener (loopback is always allowed; \"*\" disables the check)",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "type": "object"
             },
             "types.MemoryState": {
                 "properties": {
@@ -696,6 +749,12 @@
                 ],
                 "type": "object"
             },
+            "types.Processes": {
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/types.ProcessConfig"
+                },
+                "type": "object"
+            },
             "types.ProcessesState": {
                 "properties": {
                     "data": {
@@ -709,6 +768,90 @@
                 "required": [
                     "data"
                 ],
+                "type": "object"
+            },
+            "types.Project": {
+                "properties": {
+                    "disableEnvExpansion": {
+                        "type": "boolean"
+                    },
+                    "dotEnvVars": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
+                    },
+                    "envCommands": {
+                        "$ref": "#/components/schemas/types.EnvCmd"
+                    },
+                    "envFileNames": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "environment": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "extendsProject": {
+                        "type": "string"
+                    },
+                    "extensions": {
+                        "additionalProperties": {},
+                        "type": "object"
+                    },
+                    "fileNames": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "isOrderedShutdown": {
+                        "type": "boolean"
+                    },
+                    "isStrict": {
+                        "type": "boolean"
+                    },
+                    "isTuiDisabled": {
+                        "type": "boolean"
+                    },
+                    "logFormat": {
+                        "type": "string"
+                    },
+                    "logLength": {
+                        "type": "integer"
+                    },
+                    "logLevel": {
+                        "type": "string"
+                    },
+                    "logLocation": {
+                        "type": "string"
+                    },
+                    "loggerConfig": {
+                        "$ref": "#/components/schemas/types.LoggerConfig"
+                    },
+                    "mcpserver": {
+                        "$ref": "#/components/schemas/types.MCPServerConfig"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "processes": {
+                        "$ref": "#/components/schemas/types.Processes"
+                    },
+                    "shellConfig": {
+                        "$ref": "#/components/schemas/command.ShellConfig"
+                    },
+                    "vars": {
+                        "$ref": "#/components/schemas/types.Vars"
+                    },
+                    "version": {
+                        "type": "string"
+                    }
+                },
                 "type": "object"
             },
             "types.ProjectState": {
@@ -1941,8 +2084,20 @@
         },
         "/project": {
             "post": {
-                "description": "Update running project",
+                "description": "Update running project. The body is the project as resolved by the process-compose loader,\nwhich is what `process-compose update` sends. Only Processes is applied. It is keyed by replica name,\nand every process needs name and replicaName. New processes also need executable and args.\nRunning processes missing from the body are stopped and removed.",
                 "operationId": "UpdateProject",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/types.Project"
+                            }
+                        }
+                    },
+                    "description": "Resolved project configuration",
+                    "required": true,
+                    "x-originalParamName": "project"
+                },
                 "responses": {
                     "200": {
                         "content": {

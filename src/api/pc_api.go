@@ -486,9 +486,14 @@ func (api *PcApi) ShutDownProject(c *gin.Context) {
 
 // @Schemes
 // @Id				UpdateProject
-// @Description	Update running project
+// @Description	Update running project. The body is the project as resolved by the process-compose loader,
+// @Description	which is what `process-compose update` sends. Only Processes is applied. It is keyed by replica name,
+// @Description	and every process needs name and replicaName. New processes also need executable and args.
+// @Description	Running processes missing from the body are stopped and removed.
 // @Tags			Project
 // @Summary		Updates running processes
+// @Accept			json
+// @Param			project	body	types.Project	true	"Resolved project configuration"
 // @Produce		json
 // @Success		200	{object}	map[string]string	"Update Project Status"
 // @Success		207	{object}	map[string]string	"Update Project Status"

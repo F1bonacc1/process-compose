@@ -902,7 +902,10 @@ const docTemplate = `{
         },
         "/project": {
             "post": {
-                "description": "Update running project",
+                "description": "Update running project. The body is the project as resolved by the process-compose loader,\nwhich is what ` + "`" + `process-compose update` + "`" + ` sends. Only Processes is applied. It is keyed by replica name,\nand every process needs name and replicaName. New processes also need executable and args.\nRunning processes missing from the body are stopped and removed.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -911,6 +914,17 @@ const docTemplate = `{
                 ],
                 "summary": "Updates running processes",
                 "operationId": "UpdateProject",
+                "parameters": [
+                    {
+                        "description": "Resolved project configuration",
+                        "name": "project",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/types.Project"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Update Project Status",
@@ -1137,6 +1151,23 @@ const docTemplate = `{
                 }
             }
         },
+        "command.ShellConfig": {
+            "type": "object",
+            "properties": {
+                "elevatedShellArg": {
+                    "type": "string"
+                },
+                "elevatedShellCmd": {
+                    "type": "string"
+                },
+                "shellArgument": {
+                    "type": "string"
+                },
+                "shellCommand": {
+                    "type": "string"
+                }
+            }
+        },
         "health.ExecProbe": {
             "type": "object",
             "properties": {
@@ -1267,6 +1298,12 @@ const docTemplate = `{
             "type": "object",
             "additionalProperties": {
                 "$ref": "#/definitions/types.ProcessDependency"
+            }
+        },
+        "types.EnvCmd": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
             }
         },
         "types.LogRotationConfig": {
@@ -1405,6 +1442,36 @@ const docTemplate = `{
                 "MCPProcessTypeTool",
                 "MCPProcessTypeResource"
             ]
+        },
+        "types.MCPServerConfig": {
+            "type": "object",
+            "properties": {
+                "exposeControlTools": {
+                    "description": "Optional: when true, expose built-in pc_* control tools",
+                    "type": "boolean"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "timeout": {
+                    "description": "Optional: defaults to \"5m\"",
+                    "type": "string"
+                },
+                "transport": {
+                    "description": "Optional: defaults to \"sse\"",
+                    "type": "string"
+                },
+                "trustedHosts": {
+                    "description": "Optional: extra Host/Origin names trusted by the SSE listener (loopback is always allowed; \"*\" disables the check)",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
         },
         "types.MemoryState": {
             "type": "object",
@@ -1762,6 +1829,12 @@ const docTemplate = `{
                 }
             }
         },
+        "types.Processes": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/definitions/types.ProcessConfig"
+            }
+        },
         "types.ProcessesState": {
             "type": "object",
             "required": [
@@ -1774,6 +1847,90 @@ const docTemplate = `{
                         "$ref": "#/definitions/types.ProcessState"
                     },
                     "x-nullable": true
+                }
+            }
+        },
+        "types.Project": {
+            "type": "object",
+            "properties": {
+                "disableEnvExpansion": {
+                    "type": "boolean"
+                },
+                "dotEnvVars": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "envCommands": {
+                    "$ref": "#/definitions/types.EnvCmd"
+                },
+                "envFileNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "environment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "extendsProject": {
+                    "type": "string"
+                },
+                "extensions": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "fileNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "isOrderedShutdown": {
+                    "type": "boolean"
+                },
+                "isStrict": {
+                    "type": "boolean"
+                },
+                "isTuiDisabled": {
+                    "type": "boolean"
+                },
+                "logFormat": {
+                    "type": "string"
+                },
+                "logLength": {
+                    "type": "integer"
+                },
+                "logLevel": {
+                    "type": "string"
+                },
+                "logLocation": {
+                    "type": "string"
+                },
+                "loggerConfig": {
+                    "$ref": "#/definitions/types.LoggerConfig"
+                },
+                "mcpserver": {
+                    "$ref": "#/definitions/types.MCPServerConfig"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "processes": {
+                    "$ref": "#/definitions/types.Processes"
+                },
+                "shellConfig": {
+                    "$ref": "#/definitions/command.ShellConfig"
+                },
+                "vars": {
+                    "$ref": "#/definitions/types.Vars"
+                },
+                "version": {
+                    "type": "string"
                 }
             }
         },
