@@ -55,13 +55,14 @@ type Process struct {
 	procTerminatedChan   chan struct{}
 	waitForPassCtx       context.Context
 	waitForPassCancelFn  context.CancelFunc
-	mtxStopFn            sync.Mutex
+	readyLogMtx          sync.Mutex
 	procColor            func(a ...any) string
 	noColor              func(a ...any) string
 	redColor             func(a ...any) string
 	logBuffer            *pclog.ProcessLogBuffer
 	logger               pclog.PcLogger
-	command              command.Commander
+	command              command.Commander // replaced under stateMtx on every (re)start
+	cmdExited            chan struct{}     // closed once command's run is reaped; replaced with command
 	started              bool
 	done                 bool
 	timeMutex            sync.Mutex
@@ -157,7 +158,10 @@ func (p *Process) run() int {
 loop:
 	for {
 		err := p.setStateAndRun(p.getStartingStateName(), p.getProcessStarter())
+		// Only this goroutine replaces cmdExited, so reading it unlocked is safe.
+		runExited := p.cmdExited
 		if err != nil {
+			close(runExited)
 			log.Error().Err(err).Msgf(`Failed to run command ["%v"] for process %s`, strings.Join(p.getCommand(), `" "`), p.getName())
 			p.logBuffer.Write(err.Error())
 			p.onProcessEnd(types.ProcessStateError)
@@ -192,6 +196,7 @@ loop:
 
 		p.waitForStdOutErr()
 		_ = p.command.Wait()
+		close(runExited)
 		p.Lock()
 		p.setExitCode(p.command.ExitCode())
 		p.Unlock()
@@ -272,6 +277,7 @@ func (p *Process) waitForStdOutErr() {
 
 func (p *Process) getProcessStarter() func() error {
 	return func() error {
+		p.cmdExited = make(chan struct{})
 		p.command = p.getCommander()
 		p.command.SetEnv(p.getProcessEnvironment())
 		p.command.SetDir(p.procConf.WorkingDir)
@@ -537,11 +543,32 @@ func (p *Process) sendSignal(sig int) error {
 	return p.command.Stop(sig, p.procConf.ShutDownParams.ParentOnly)
 }
 
+// cmdRun is one run of the process command. A stop signals a single run and
+// waits for that run to end, so neither an exit that happens before the wait
+// starts (#589) nor the next run a restart starts can slip past it.
+type cmdRun struct {
+	cmd    command.Commander
+	exited <-chan struct{} // closed once cmd has exited and been reaped
+}
+
+// runToStop returns the current run if the process is running. It reads the
+// state and the run under the same lock the starter holds while replacing the
+// run, so the two always match.
+func (p *Process) runToStop() (cmdRun, bool) {
+	p.stateMtx.Lock()
+	defer p.stateMtx.Unlock()
+	if !slices.Contains(runningStates, p.procState.Status) {
+		return cmdRun{}, false
+	}
+	return cmdRun{cmd: p.command, exited: p.cmdExited}, true
+}
+
 func (p *Process) stopProcess(withNoRestart bool) error {
 	if withNoRestart {
 		p.runCancelFn()
 	}
-	if !p.isRunning() {
+	run, running := p.runToStop()
+	if !running {
 		log.Debug().Msgf("process %s is in state %s not shutting down", p.getName(), p.getStatusName())
 		// prevent pending process from running
 		if p.isOneOfStates(types.ProcessStatePending) {
@@ -555,7 +582,7 @@ func (p *Process) stopProcess(withNoRestart bool) error {
 	p.setState(types.ProcessStateTerminating)
 	// if the process is interactive and running in the background, it might be blocked on writing to the pty
 	// so we need to drain the pty to allow it to exit
-	if ptyFile := p.command.GetPty(); ptyFile != nil {
+	if ptyFile := run.cmd.GetPty(); ptyFile != nil {
 		go func() {
 			_, _ = io.Copy(io.Discard, ptyFile)
 		}()
@@ -566,54 +593,48 @@ func (p *Process) stopProcess(withNoRestart bool) error {
 		p.cancelReadyLogFunc(fmt.Errorf("process %s was shut down", p.getName()))
 	}
 	if isStringDefined(p.procConf.ShutDownParams.ShutDownCommand) {
-		return p.doConfiguredStop(p.procConf.ShutDownParams)
+		return p.doConfiguredStop(run, p.procConf.ShutDownParams)
 	}
 	if isStringDefined(p.procConf.ShutDownParams.SendKeys) {
-		return p.doSendKeysStop(p.procConf.ShutDownParams)
+		return p.doSendKeysStop(run, p.procConf.ShutDownParams)
 	}
-	err := p.command.Stop(p.procConf.ShutDownParams.Signal, p.procConf.ShutDownParams.ParentOnly)
-	if err != nil {
-		log.Error().Err(err).Msgf("terminating %s failed", p.getName())
-	}
-	if p.procConf.ShutDownParams.ShutDownTimeout != UndefinedShutdownTimeoutSec {
-		return p.forceKillOnTimeout()
-	}
-	return err
+	return p.gracefulShutDownWithSignal(run, p.procConf.ShutDownParams)
 }
 
-func (p *Process) forceKillOnTimeout() error {
-	if p.waitForStopped(p.procConf.ShutDownParams.ShutDownTimeout) {
+func (p *Process) forceKillOnTimeout(run cmdRun) error {
+	if waitForRunExit(run, p.procConf.ShutDownParams.ShutDownTimeout) {
 		return nil
 	}
-	log.Debug().Msgf("process failed to shut down within %d seconds, sending %d", p.procConf.ShutDownParams.ShutDownTimeout, syscall.SIGKILL)
-	return p.forceKill()
+	log.Debug().Msgf("process %s failed to shut down within %d seconds, sending %d", p.getName(), p.procConf.ShutDownParams.ShutDownTimeout, syscall.SIGKILL)
+	return p.forceKill(run)
 }
 
-// waitForStopped waits up to timeout seconds for the process to end and reports
-// whether it did. It waits on procDoneChan, which stays closed once the process
-// has ended, so an exit that happens before the wait starts is not missed.
-func (p *Process) waitForStopped(timeout int) bool {
+// waitForRunExit waits up to timeout seconds for run to end and reports whether
+// it did. run.exited stays closed once the run has ended, so an exit that
+// happens before the wait starts is not missed.
+func waitForRunExit(run cmdRun, timeout int) bool {
 	timer := time.NewTimer(time.Duration(timeout) * time.Second)
 	defer timer.Stop()
 	select {
-	case <-p.procDoneChan:
+	case <-run.exited:
 		return true
 	case <-timer.C:
 		return false
 	}
 }
 
-// forceKill sends SIGKILL to the process group. ESRCH means there is nothing
-// left to kill because the process exited just as the timeout expired.
-func (p *Process) forceKill() error {
-	err := p.command.Stop(int(syscall.SIGKILL), false)
+// forceKill sends SIGKILL to run's process group. ESRCH means there is nothing
+// left to kill because the run exited just as the timeout expired.
+func (p *Process) forceKill(run cmdRun) error {
+	err := run.cmd.Stop(int(syscall.SIGKILL), false)
 	if errors.Is(err, syscall.ESRCH) {
+		log.Debug().Msgf("process %s exited before SIGKILL", p.getName())
 		return nil
 	}
 	return err
 }
 
-func (p *Process) doConfiguredStop(params types.ShutDownParams) error {
+func (p *Process) doConfiguredStop(run cmdRun, params types.ShutDownParams) error {
 	timeout := params.ShutDownTimeout
 	if timeout == UndefinedShutdownTimeoutSec {
 		timeout = DefaultShutdownTimeoutSec
@@ -630,7 +651,7 @@ func (p *Process) doConfiguredStop(params types.ShutDownParams) error {
 	if err := cmd.Run(); err != nil {
 		// the process termination timedout and it will be killed
 		log.Error().Msgf("terminating %s with timeout %d failed - %s", p.getName(), timeout, err.Error())
-		return p.command.Stop(int(syscall.SIGKILL), false)
+		return run.cmd.Stop(int(syscall.SIGKILL), false)
 	}
 	return nil
 }
@@ -638,9 +659,16 @@ func (p *Process) doConfiguredStop(params types.ShutDownParams) error {
 // sendKeys writes the interpreted keys to the process's interactive stdin (PTY).
 // It returns an error if the process is not interactive (no PTY).
 func (p *Process) sendKeys(s string) error {
-	pty := p.command.GetPty()
+	if err := sendKeysTo(p.command, s); err != nil {
+		return fmt.Errorf("process %s %w", p.getName(), err)
+	}
+	return nil
+}
+
+func sendKeysTo(cmd command.Commander, s string) error {
+	pty := cmd.GetPty()
 	if pty == nil {
-		return fmt.Errorf("process %s is not interactive; cannot send keys", p.getName())
+		return errors.New("is not interactive; cannot send keys")
 	}
 	_, err := pty.Write(interpretKeyEscapes(s))
 	return err
@@ -650,42 +678,45 @@ func (p *Process) sendKeys(s string) error {
 // configured keys to the process's stdin and waits up to the shutdown timeout
 // for the process to exit on its own. If it does not exit in time, it is killed
 // with SIGKILL (mirroring the shutdown.command fallback behavior).
-func (p *Process) doSendKeysStop(params types.ShutDownParams) error {
-	if err := p.sendKeys(params.SendKeys); err != nil {
+func (p *Process) doSendKeysStop(run cmdRun, params types.ShutDownParams) error {
+	if err := sendKeysTo(run.cmd, params.SendKeys); err != nil {
 		log.Error().Err(err).Msgf("failed to send keys to %s, falling back to signal", p.getName())
-		return p.gracefulShutDownWithSignal(params)
+		return p.gracefulShutDownWithSignal(run, params)
 	}
 	timeout := params.ShutDownTimeout
 	if timeout == UndefinedShutdownTimeoutSec {
 		timeout = DefaultShutdownTimeoutSec
 	}
-	if p.waitForStopped(timeout) {
+	if waitForRunExit(run, timeout) {
 		return nil // exited gracefully in response to the keys
 	}
 	log.Debug().Msgf("process %s failed to exit on keys within %d seconds, sending %d", p.getName(), timeout, syscall.SIGKILL)
-	return p.forceKill()
+	return p.forceKill(run)
 }
 
 // gracefulShutDownWithSignal sends the configured signal and applies the
-// SIGKILL-on-timeout fallback. It mirrors the default branch of stopProcess and
-// is used when send_keys cannot be delivered.
-func (p *Process) gracefulShutDownWithSignal(params types.ShutDownParams) error {
-	err := p.command.Stop(params.Signal, params.ParentOnly)
+// SIGKILL-on-timeout fallback. It is the default stop, and the fallback when
+// send_keys cannot be delivered.
+func (p *Process) gracefulShutDownWithSignal(run cmdRun, params types.ShutDownParams) error {
+	err := run.cmd.Stop(params.Signal, params.ParentOnly)
 	if err != nil {
 		log.Error().Err(err).Msgf("terminating %s failed", p.getName())
 	}
 	if params.ShutDownTimeout != UndefinedShutdownTimeoutSec {
-		return p.forceKillOnTimeout()
+		return p.forceKillOnTimeout(run)
 	}
 	return err
 }
 
+// runningStates are the states in which the process has a live run to stop.
+var runningStates = []string{
+	types.ProcessStateRunning,
+	types.ProcessStateLaunched,
+	types.ProcessStateLaunching,
+}
+
 func (p *Process) isRunning() bool {
-	return p.isOneOfStates(
-		types.ProcessStateRunning,
-		types.ProcessStateLaunched,
-		types.ProcessStateLaunching,
-	)
+	return p.isOneOfStates(runningStates...)
 }
 
 func (p *Process) isSignalable() bool {
@@ -1404,8 +1435,8 @@ func isWrongPasswordEntered(output string) bool {
 }
 
 func (p *Process) cancelReadyLogFunc(err error) {
-	p.mtxStopFn.Lock()
-	defer p.mtxStopFn.Unlock()
+	p.readyLogMtx.Lock()
+	defer p.readyLogMtx.Unlock()
 	if p.readyLogCancelFn != nil {
 		p.readyLogCancelFn(err)
 		p.readyLogCancelFn = nil
