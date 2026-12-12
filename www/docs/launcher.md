@@ -30,6 +30,48 @@ processes:
         condition: process_completed_successfully # or "process_completed" if you don't care about errors
 ```
 
+## Limit Concurrent Startups
+
+When many heavy processes start at once, they can compete for CPU, memory or I/O until some of them time out. `max_concurrent_startups` caps how many processes of a [namespace](configuration.md#namespaces) can be starting at the same time. The rest wait in the `Queued` status and start as soon as a slot frees up.
+
+```yaml
+namespaces:
+  service:
+    max_concurrent_startups: 4
+    startup_timeout: 90s # optional, default 60s
+    startup_delay: 5s    # optional, default 0
+
+processes:
+  auth:
+    command: "node auth.js"
+    namespace: service
+    ready_log_line: "listening"
+  orders:
+    command: "node orders.js"
+    namespace: service
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: 8081
+        path: /health
+```
+
+A process stops counting as starting at the first of:
+
+- It becomes ready: its [readiness probe](health.md#readiness-probe) succeeds, or it prints its `ready_log_line` when it has no readiness probe.
+- It exits, or is stopped or restarted.
+- `startup_timeout` passes. The process keeps running, it just no longer holds a slot.
+- `startup_delay` passes, for a process with neither a readiness probe nor a `ready_log_line`. Without a readiness signal or a delay, such a process frees its slot as soon as it launches, so the limit has no effect on it. Process Compose warns about this when it loads the configuration.
+
+Things to keep in mind:
+
+- A process takes a slot only once its `depends_on` conditions are met, so a queued process never holds up one of its own dependencies.
+- Waiting processes are started in the order Process Compose starts processes (dependencies first).
+- The limit applies to every start of the process: at startup, and on a manual start, a namespace start or restart, a scale-up and a project reload. Restarts by the `availability` restart policy are not limited, they already wait for `backoff_seconds`.
+- Processes without a namespace belong to the `default` namespace, so `namespaces.default` limits them.
+- A process can't belong to more than one namespace with `max_concurrent_startups`.
+- Changes to `namespaces` take effect on the next start of Process Compose, not on a project reload.
+
 ## Multiple Replicas of a Process
 
 You can run multiple replicas of a process by adding `processes.process_name.replicas` parameter (default: 1)

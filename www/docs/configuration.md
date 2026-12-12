@@ -540,6 +540,18 @@ A process is selected by `-n <namespace>` if the namespace is **any** of its nam
 
 When merging multiple configuration files (or using `extends`), a non-empty `namespace` in the override **replaces** the base value, it is not appended to it.
 
+### Namespace Settings
+
+The top-level `namespaces` section holds settings that apply to every process of a namespace. Currently it supports [limiting concurrent startups](launcher.md#limit-concurrent-startups):
+
+```yaml
+namespaces:
+  service:
+    max_concurrent_startups: 4
+```
+
+When merging configuration files, an override sets only the namespace fields it lists and keeps the others from the base file.
+
 ### Namespace Operations
 
 You can perform bulk operations on namespaces using the CLI or TUI.

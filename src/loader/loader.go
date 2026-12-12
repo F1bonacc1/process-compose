@@ -107,6 +107,7 @@ func Load(opts *LoaderOptions) (*types.Project, error) {
 		validateScheduledProcessScaling,
 		validateWatchConfig,
 		validateMCPConfig,
+		validateNamespacesConfig,
 		validateProject,
 	)
 	admitProcesses(opts, mergedProject)

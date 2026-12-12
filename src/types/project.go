@@ -33,6 +33,7 @@ type Project struct {
 	DotEnvVars          map[string]string    `yaml:"dot_env_vars,omitempty"`
 	Extensions          map[string]any       `yaml:",inline"`
 	MCPServer           *MCPServerConfig     `yaml:"mcp_server,omitempty"`
+	Namespaces          NamespacesConfig     `yaml:"namespaces,omitempty"`
 }
 
 type ProcessFunc func(process ProcessConfig) error

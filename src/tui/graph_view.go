@@ -150,7 +150,7 @@ func statusColor(status string) tcell.Color {
 		return tcell.ColorBlue
 	case "Error", "Failed":
 		return tcell.ColorRed
-	case "Pending", "Launching":
+	case "Pending", "Queued", "Launching":
 		return tcell.ColorYellow
 	default:
 		return tcell.ColorWhite

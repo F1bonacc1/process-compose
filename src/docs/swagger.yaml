@@ -301,6 +301,30 @@ components:
                 - MonitorForNone
                 - MonitorForActivity
                 - MonitorForSilence
+        types.NamespaceConfig:
+            properties:
+                max_concurrent_startups:
+                    description: |-
+                        MaxConcurrentStartups caps how many processes of the namespace can be
+                        starting at the same time. A process is starting from its launch until
+                        it becomes ready, exits, or StartupTimeout passes. 0 means no limit.
+                    type: integer
+                startup_delay:
+                    description: |-
+                        StartupDelay is how long a process with no readiness signal (neither a
+                        readiness_probe nor a ready_log_line) counts as starting, e.g. "5s".
+                        Defaults to 0.
+                    type: string
+                startup_timeout:
+                    description: |-
+                        StartupTimeout bounds how long a process counts as starting, e.g. "90s".
+                        The process keeps running once it passes. Defaults to 60s.
+                    type: string
+            type: object
+        types.NamespacesConfig:
+            additionalProperties:
+                $ref: '#/components/schemas/types.NamespaceConfig'
+            type: object
         types.ProcessCondition:
             enum:
                 - 0
@@ -604,6 +628,8 @@ components:
                     $ref: '#/components/schemas/types.MCPServerConfig'
                 name:
                     type: string
+                namespaces:
+                    $ref: '#/components/schemas/types.NamespacesConfig'
                 processes:
                     $ref: '#/components/schemas/types.Processes'
                 shellConfig:

@@ -186,6 +186,20 @@
       },
       "type": "object"
     },
+    "NamespaceConfig": {
+      "properties": {
+        "max_concurrent_startups": {
+          "type": "integer"
+        },
+        "startup_timeout": {
+          "type": "string"
+        },
+        "startup_delay": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "Namespaces": {
       "oneOf": [
         {
@@ -199,6 +213,12 @@
         }
       ],
       "description": "Namespace(s) the process belongs to (string or list of strings, default: \"default\")"
+    },
+    "NamespacesConfig": {
+      "additionalProperties": {
+        "$ref": "#/$defs/NamespaceConfig"
+      },
+      "type": "object"
     },
     "Probe": {
       "properties": {
@@ -481,6 +501,9 @@
         },
         "mcp_server": {
           "$ref": "#/$defs/MCPServerConfig"
+        },
+        "namespaces": {
+          "$ref": "#/$defs/NamespacesConfig"
         }
       },
       "type": "object",

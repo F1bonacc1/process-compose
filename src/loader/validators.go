@@ -3,10 +3,12 @@ package loader
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -372,6 +374,63 @@ func validateMCPConfig(p *types.Project) error {
 		}
 	}
 
+	return nil
+}
+
+// validateNamespacesConfig rejects malformed namespace settings, and a process
+// in more than one namespace with max_concurrent_startups: it would hold a
+// startup slot in one of them while it waits in the queue of another. Each
+// rejection follows the house convention: fail the load under strict mode, log
+// otherwise.
+func validateNamespacesConfig(p *types.Project) error {
+	reject := func(format string, args ...any) error {
+		errStr := fmt.Sprintf(format, args...)
+		if p.IsStrict {
+			return errors.New(errStr)
+		}
+		log.Error().Msg(errStr)
+		return nil
+	}
+
+	nsNames := slices.Sorted(maps.Keys(p.Namespaces))
+	for _, ns := range nsNames {
+		if err := p.Namespaces[ns].Validate(); err != nil {
+			if err := reject("namespace '%s': %v", ns, err); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Processes in a limited namespace that cannot tell when they are ready,
+	// keyed by namespace, for the warning below.
+	unsignalled := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(p.Processes)) {
+		proc := p.Processes[name]
+		limited := p.Namespaces.StartupLimited(proc.Namespace)
+		if len(limited) > 1 {
+			if err := reject("process '%s' belongs to more than one namespace with max_concurrent_startups (%s)",
+				name, strings.Join(limited, ", ")); err != nil {
+				return err
+			}
+		}
+		if !proc.HasReadinessSignal() {
+			for _, ns := range limited {
+				unsignalled[ns] = append(unsignalled[ns], name)
+			}
+		}
+	}
+
+	for _, ns := range nsNames {
+		procs := unsignalled[ns]
+		if len(procs) == 0 {
+			continue
+		}
+		if delay, err := p.Namespaces[ns].GetStartupDelay(); err == nil && delay == 0 {
+			log.Warn().Msgf("namespace '%s' limits concurrent startups, but its processes without a readiness_probe "+
+				"or ready_log_line (%s) stop counting as starting as soon as they launch: set startup_delay to hold them longer",
+				ns, strings.Join(procs, ", "))
+		}
+	}
 	return nil
 }
 

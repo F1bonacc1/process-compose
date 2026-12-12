@@ -112,6 +112,12 @@ func (p *ProcessConfig) IsMCPResource() bool {
 	return p.MCP != nil && p.MCP.IsResource()
 }
 
+// HasReadinessSignal reports whether the process can tell when it is ready:
+// through a readiness probe, or through its ready_log_line.
+func (p *ProcessConfig) HasReadinessSignal() bool {
+	return p.ReadinessProbe != nil || p.ReadyLogLine != ""
+}
+
 // isExitCodeSuccess reports whether a process exit code should be treated as a
 // successful exit. Code 0 is always successful; any code listed in successCodes
 // is additionally treated as success. This is how `success_exit_codes` lets
@@ -530,6 +536,7 @@ const (
 	ProcessStateDisabled    = "Disabled"
 	ProcessStateForeground  = "Foreground"
 	ProcessStatePending     = "Pending"
+	ProcessStateQueued      = "Queued"
 	ProcessStateRunning     = "Running"
 	ProcessStateLaunching   = "Launching"
 	ProcessStateLaunched    = "Launched"

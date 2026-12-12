@@ -572,7 +572,7 @@ func (p *Process) stopProcess(withNoRestart bool) error {
 	if !running {
 		log.Debug().Msgf("process %s is in state %s not shutting down", p.getName(), p.getStatusName())
 		// prevent pending process from running
-		if p.isOneOfStates(types.ProcessStatePending) {
+		if p.isOneOfStates(types.ProcessStatePending, types.ProcessStateQueued) {
 			p.onProcessEnd(types.ProcessStateTerminating)
 		}
 		if withNoRestart {
@@ -1378,6 +1378,32 @@ func (p *Process) onReadyLogLine() {
 		p.setProcHealthFrom(types.ProcessHealthUnknown, types.ProcessHealthReady)
 	}
 	p.cancelReadyLogFunc(nil)
+}
+
+// readiness reports whether the process is ready, whether it can no longer
+// become ready, and the channel closed by the next change of either. Unlike
+// waitUntilReady it has no side effects, so it suits observers that are not
+// dependents of the process.
+func (p *Process) readiness() (ready, final bool, changed <-chan struct{}) {
+	p.stateMtx.Lock()
+	defer p.stateMtx.Unlock()
+	return p.procState.Health == types.ProcessHealthReady, p.wontBeReady, p.readyChangedLocked()
+}
+
+// setQueued moves a Pending process to Queued, while it waits for a startup
+// slot. A process that has left Pending in the meantime (it was stopped) keeps
+// its state.
+func (p *Process) setQueued() {
+	p.stateMtx.Lock()
+	if p.procState.Status != types.ProcessStatePending {
+		p.stateMtx.Unlock()
+		return
+	}
+	p.procState.Status = types.ProcessStateQueued
+	p.onStateChange(types.ProcessStateQueued)
+	ev := p.snapshotEventLocked()
+	p.stateMtx.Unlock()
+	p.publishLocked(ev)
 }
 
 // markWontBeReady records that the process can no longer become ready and

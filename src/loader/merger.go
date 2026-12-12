@@ -40,7 +40,36 @@ var projectSpecials = &specials{
 	m: map[reflect.Type]func(dst, src reflect.Value) error{
 		reflect.TypeFor[types.Environment](): mergeSlice(toEnvVarMap, toEnvVarSlice),
 		reflect.TypeFor[types.Processes]():   specialProcessesMerge,
+		// mergo replaces a map entry whole, so an override setting only
+		// max_concurrent_startups would drop the base startup_timeout.
+		reflect.TypeFor[types.NamespacesConfig](): mergeNamespacesConfig,
 	},
+}
+
+func mergeNamespacesConfig(dst, src reflect.Value) error {
+	base, ok := dst.Interface().(types.NamespacesConfig)
+	if !ok {
+		return fmt.Errorf("invalid type: %+v", dst)
+	}
+	override, ok := src.Interface().(types.NamespacesConfig)
+	if !ok {
+		return fmt.Errorf("invalid type: %+v", src)
+	}
+	if len(override) == 0 {
+		return nil
+	}
+	if base == nil {
+		base = types.NamespacesConfig{}
+	}
+	for ns, cfg := range override {
+		merged := base[ns]
+		if err := mergo.Merge(&merged, cfg, mergo.WithOverride); err != nil {
+			return fmt.Errorf("cannot merge namespace %s - %v", ns, err)
+		}
+		base[ns] = merged
+	}
+	dst.Set(reflect.ValueOf(base))
+	return nil
 }
 
 func (s *specials) Transformer(t reflect.Type) func(dst, src reflect.Value) error {

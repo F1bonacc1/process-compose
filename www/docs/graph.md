@@ -11,7 +11,7 @@ You can access an interactive dependency tree directly within the TUI.
   - Interactive expansion/collapse of nodes (use **Enter** or **Mouse Click**).
   - **Status-colored nodes**:
     - <span style="color:green">●</span> **Green**: Running
-    - <span style="color:yellow">●</span> **Yellow**: Pending, Launching
+    - <span style="color:yellow">●</span> **Yellow**: Pending, Queued, Launching
     - <span style="color:blue">●</span> **Blue**: Completed
     - <span style="color:red">●</span> **Red**: Error, Failed
     - <span style="color:white">●</span> **White**: Other statuses

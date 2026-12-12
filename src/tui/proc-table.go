@@ -440,6 +440,7 @@ func (pv *pcView) getIconForState(state types.ProcessState) (string, tcell.Color
 		}
 		return "●", pv.styles.ProcTable().FgColor.Color()
 	case types.ProcessStatePending,
+		types.ProcessStateQueued,
 		types.ProcessStateRestarting,
 		types.ProcessStateScheduled,
 		types.ProcessStateWatching:
@@ -515,6 +516,7 @@ func getStrForExitCode(state types.ProcessState) string {
 	// disabled foreground or pending state
 	if state.Status == types.ProcessStateDisabled ||
 		state.Status == types.ProcessStatePending ||
+		state.Status == types.ProcessStateQueued ||
 		state.Status == types.ProcessStateForeground {
 		return types.PlaceHolderValue
 	}

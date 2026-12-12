@@ -10,6 +10,7 @@
 
 - Added a per-process [`color`](https://f1bonacc1.github.io/process-compose/logging/#process-name-color) for the process name prefix in the console output when the TUI is disabled (`-t=false`). It accepts a color name (`cyan`, `bright-cyan`), a 256-color palette index (`214`) or a hex RGB value (`"#5fafff"`). Processes without it keep the color derived from their name, addresses issue #585.
 - Added [`disable_stderr_color`](https://f1bonacc1.github.io/process-compose/logging/#stderr-color), at the project or process level, to print stderr lines without the red color in the console output when the TUI is disabled, for tools that write ordinary output to stderr, addresses issue #585.
+- Added [`max_concurrent_startups`](https://f1bonacc1.github.io/process-compose/launcher/#limit-concurrent-startups) in a new top-level `namespaces` section, to cap how many processes of a namespace can be starting at the same time. A process frees its slot once it is ready, exits, or `startup_timeout` passes, and processes waiting for a slot show the new `Queued` status, addresses issue #534.
 
 ### Bug Fixes
 

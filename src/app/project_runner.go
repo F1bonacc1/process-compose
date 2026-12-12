@@ -91,6 +91,10 @@ type ProjectRunner struct {
 	processWatcher       atomic.Pointer[watcher.Watcher]
 	stateBroadcaster     *ProcessStateBroadcaster
 	admitters            []admitter.Admitter
+	// startupLimiters caps concurrent startups, keyed by namespace. Built once
+	// when the runner is created: like the other project-level settings, a
+	// reload does not change it. Read-only afterwards.
+	startupLimiters map[string]*startupLimiter
 }
 
 // RestartCall represents an in-flight restart operation
@@ -107,6 +111,7 @@ func (p *ProjectRunner) init() {
 	p.initProcessStates()
 	p.initProcessLogs()
 	p.initRestartCoalescing()
+	p.initStartupLimiters()
 	p.processTree = NewProcessTree(p.refRate)
 	p.stateBroadcaster = NewProcessStateBroadcaster(p.snapshotProcessStates)
 }
@@ -172,6 +177,9 @@ func (p *ProjectRunner) Run() error {
 	var nameOrder []string
 	for _, v := range runOrder {
 		nameOrder = append(nameOrder, v.ReplicaName)
+	}
+	for _, limiter := range p.startupLimiters {
+		limiter.setOrder(nameOrder)
 	}
 	p.logger = pclog.NewNilLogger()
 	if isStringDefined(p.project.LogLocation) {
@@ -310,9 +318,9 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 	p.addRunningProcess(process)
 	go func(proc *Process) {
 		defer proc.onTerminated()
-		if waitErr := p.waitIfNeeded(proc); waitErr != nil {
+		if waitErr := p.waitToStart(proc); waitErr != nil {
 			if errors.Is(waitErr, errWaitAborted) {
-				log.Debug().Msgf("Process %s was stopped while waiting for its dependencies", proc.getName())
+				log.Debug().Msgf("Process %s was stopped while waiting to start", proc.getName())
 				// The stop path marks a Pending process as done; make sure of it
 				// so that anything waiting on this instance is released.
 				if !proc.isDone() {
@@ -346,11 +354,64 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 	}(process)
 }
 
-// errWaitAborted is returned by waitIfNeeded when the waiting process was shut
-// down (stopped, restarted or removed) before its dependencies were satisfied.
-// It is not a failure of the process itself, so it must not be reported as a
-// skipped process.
-var errWaitAborted = errors.New("process was stopped while waiting for its dependencies")
+// errWaitAborted is returned by waitToStart when the waiting process was shut
+// down (stopped, restarted or removed) before its dependencies were satisfied
+// or before it got a startup slot. It is not a failure of the process itself,
+// so it must not be reported as a skipped process.
+var errWaitAborted = errors.New("process was stopped while waiting to start")
+
+// waitToStart blocks until waiter may start: its dependencies are met and, in
+// a namespace that caps concurrent startups, it holds a startup slot.
+func (p *ProjectRunner) waitToStart(waiter *Process) error {
+	if err := p.waitIfNeeded(waiter); err != nil {
+		return err
+	}
+	return p.acquireStartupSlot(waiter)
+}
+
+// acquireStartupSlot takes a startup slot for proc when its namespace caps
+// concurrent startups, waiting in the Queued state if none is free. The slot
+// is given back by the limiter once proc stops counting as starting.
+func (p *ProjectRunner) acquireStartupSlot(proc *Process) error {
+	limiter := p.startupLimiterFor(proc.procConf)
+	if limiter == nil {
+		return nil
+	}
+	release, ok := limiter.acquire(proc.getName(), proc.procRunCtx.Done(), func() {
+		log.Info().Msgf("%s is queued: %d process(es) of namespace %s are already starting",
+			proc.getName(), limiter.limit, limiter.namespace)
+		proc.setQueued()
+	})
+	if !ok {
+		return errWaitAborted
+	}
+	limiter.holdWhileStarting(proc, release)
+	return nil
+}
+
+func (p *ProjectRunner) initStartupLimiters() {
+	p.startupLimiters = make(map[string]*startupLimiter)
+	for ns, cfg := range p.project.Namespaces {
+		if cfg.LimitsStartups() {
+			p.startupLimiters[ns] = newStartupLimiter(ns, cfg)
+		}
+	}
+}
+
+// startupLimiterFor returns the limiter of the namespace that caps the
+// startups of conf, or nil. The loader rejects a process in two such
+// namespaces; outside strict mode the first one the process lists wins.
+func (p *ProjectRunner) startupLimiterFor(conf *types.ProcessConfig) *startupLimiter {
+	if len(p.startupLimiters) == 0 {
+		return nil
+	}
+	for _, ns := range conf.Namespace.Normalized() {
+		if limiter, ok := p.startupLimiters[ns]; ok {
+			return limiter
+		}
+	}
+	return nil
+}
 
 func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	process := waiter.procConf

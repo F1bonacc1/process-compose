@@ -1514,6 +1514,29 @@ const docTemplate = `{
                 "MonitorForSilence"
             ]
         },
+        "types.NamespaceConfig": {
+            "type": "object",
+            "properties": {
+                "max_concurrent_startups": {
+                    "description": "MaxConcurrentStartups caps how many processes of the namespace can be\nstarting at the same time. A process is starting from its launch until\nit becomes ready, exits, or StartupTimeout passes. 0 means no limit.",
+                    "type": "integer"
+                },
+                "startup_delay": {
+                    "description": "StartupDelay is how long a process with no readiness signal (neither a\nreadiness_probe nor a ready_log_line) counts as starting, e.g. \"5s\".\nDefaults to 0.",
+                    "type": "string"
+                },
+                "startup_timeout": {
+                    "description": "StartupTimeout bounds how long a process counts as starting, e.g. \"90s\".\nThe process keeps running once it passes. Defaults to 60s.",
+                    "type": "string"
+                }
+            }
+        },
+        "types.NamespacesConfig": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/definitions/types.NamespaceConfig"
+            }
+        },
         "types.ProcessCondition": {
             "type": "integer",
             "enum": [
@@ -1928,6 +1951,9 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "namespaces": {
+                    "$ref": "#/definitions/types.NamespacesConfig"
                 },
                 "processes": {
                     "$ref": "#/definitions/types.Processes"

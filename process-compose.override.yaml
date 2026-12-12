@@ -24,6 +24,12 @@ env_cmds:
   OS_NAME: "awk -F= '/PRETTY/ {print $2}' /etc/os-release"
   UPTIME: "uptime -p"
 
+namespaces:
+  default:
+    max_concurrent_startups: 4
+    startup_timeout: 90s # optional, default 60s
+    startup_delay: 5s    # optional, default 0
+
 processes:
   process0:
     command: "ls -lFa --color=tty"
