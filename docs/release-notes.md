@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking Changes
+
+- Changed the [config auto discovery](https://f1bonacc1.github.io/process-compose/configuration/#auto-discover-configuration-files) order: `process-compose.yml` and `process-compose.yaml` are now searched before `compose.yml` and `compose.yaml`, so a Docker Compose file in the same directory is no longer loaded instead. Override files follow the same order. If a directory has both kinds of names and you relied on `compose.*` winning, pass it with `-f`, addresses issue #600.
+
 ### New Features
 
 - Added a per-process [`color`](https://f1bonacc1.github.io/process-compose/logging/#process-name-color) for the process name prefix in the console output when the TUI is disabled (`-t=false`). It accepts a color name (`cyan`, `bright-cyan`), a 256-color palette index (`214`) or a hex RGB value (`"#5fafff"`). Processes without it keep the color derived from their name, addresses issue #585.

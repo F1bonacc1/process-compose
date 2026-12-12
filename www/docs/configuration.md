@@ -388,7 +388,11 @@ process-compose -f "path/to/process-compose-file.yaml"
 
 ## Auto discover configuration files
 
-The following discovery order is used: `compose.yml, compose.yaml, process-compose.yml, process-compose.yaml`. If multiple files are present the first one will be used.
+The following discovery order is used: `process-compose.yml, process-compose.yaml, compose.yml, compose.yaml`. If multiple files are present the first one will be used.
+
+An override file, if present, is merged on top of the discovered file. It is looked up in the same order: `process-compose.override.yml, process-compose.override.yaml, compose.override.yml, compose.override.yaml`. Only the first one is used.
+
+> :bulb: Docker Compose also uses the `compose.*` names. If your directory has a `compose.override.yml` or `compose.override.yaml` that belongs to Docker Compose, and no `process-compose.override.*` file, `process-compose` will still pick it up. In that case list your files explicitly with `-f` or `PC_CONFIG_FILES`.
 
 ## Merge 2 or more configuration files with override values
 

@@ -72,7 +72,7 @@ Dependency conditions: `process_started`, `process_healthy`, `process_completed`
 
 ### Config Auto-Discovery
 
-Searches for: `compose.yml`, `compose.yaml`, `process-compose.yml`, `process-compose.yaml` with optional `.override.*` files.
+Searches for: `process-compose.yml`, `process-compose.yaml`, `compose.yml`, `compose.yaml` with optional `.override.*` files.
 
 ## Key Frameworks & Libraries
 

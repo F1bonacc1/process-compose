@@ -66,6 +66,53 @@ func Test_autoDiscoverComposeFile(t *testing.T) {
 	}
 }
 
+func Test_autoDiscoverComposeFileOrder(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		want  []string
+	}{
+		{
+			name:  "process-compose wins over compose",
+			files: []string{"compose.yml", "compose.yaml", "process-compose.yaml"},
+			want:  []string{"process-compose.yaml"},
+		},
+		{
+			name: "process-compose override wins over compose override",
+			files: []string{
+				"process-compose.yml", "compose.override.yml", "process-compose.override.yaml",
+			},
+			want: []string{"process-compose.yml", "process-compose.override.yaml"},
+		},
+		{
+			name:  "compose names are still discovered",
+			files: []string{"compose.yaml", "compose.override.yaml"},
+			want:  []string{"compose.yaml", "compose.override.yaml"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, f := range tt.files {
+				if err := os.WriteFile(filepath.Join(dir, f), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			opts := &LoaderOptions{workingDir: dir}
+			if err := autoDiscoverComposeFile(opts); err != nil {
+				t.Fatalf("autoDiscoverComposeFile() error = %v", err)
+			}
+			var got []string
+			for _, f := range opts.FileNames {
+				got = append(got, filepath.Base(f))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("autoDiscoverComposeFile() files = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadExtendProject(t *testing.T) {
 	fixture := filepath.Join("..", "..", "fixtures-code", "process-compose-with-log.yaml")
 	opts := &LoaderOptions{

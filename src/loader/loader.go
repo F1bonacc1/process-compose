@@ -216,18 +216,18 @@ func findFiles(names []string, pwd string) []string {
 
 // DefaultFileNames defines the Compose file names for auto-discovery (in order of preference)
 var DefaultFileNames = []string{
-	"compose.yml",
-	"compose.yaml",
 	"process-compose.yml",
 	"process-compose.yaml",
+	"compose.yml",
+	"compose.yaml",
 }
 
 // DefaultOverrideFileNames defines the Compose override file names for auto-discovery (in order of preference)
 var DefaultOverrideFileNames = []string{
-	"compose.override.yml",
-	"compose.override.yaml",
 	"process-compose.override.yml",
 	"process-compose.override.yaml",
+	"compose.override.yml",
+	"compose.override.yaml",
 }
 
 func autoDiscoverComposeFile(opts *LoaderOptions) error {
