@@ -1544,6 +1544,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "color": {
+                    "type": "string"
+                },
                 "command": {
                     "type": "string"
                 },
@@ -1560,6 +1563,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "disableDotEnv": {
+                    "type": "boolean"
+                },
+                "disableStderrColor": {
                     "type": "boolean"
                 },
                 "disabled": {
@@ -1854,6 +1860,9 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "disableEnvExpansion": {
+                    "type": "boolean"
+                },
+                "disableStderrColor": {
                     "type": "boolean"
                 },
                 "dotEnvVars": {

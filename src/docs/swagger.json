@@ -459,6 +459,9 @@
                         },
                         "type": "array"
                     },
+                    "color": {
+                        "type": "string"
+                    },
                     "command": {
                         "type": "string"
                     },
@@ -475,6 +478,9 @@
                         "type": "boolean"
                     },
                     "disableDotEnv": {
+                        "type": "boolean"
+                    },
+                    "disableStderrColor": {
                         "type": "boolean"
                     },
                     "disabled": {
@@ -773,6 +779,9 @@
             "types.Project": {
                 "properties": {
                     "disableEnvExpansion": {
+                        "type": "boolean"
+                    },
+                    "disableStderrColor": {
                         "type": "boolean"
                     },
                     "dotEnvVars": {

@@ -94,6 +94,7 @@ func Load(opts *LoaderOptions) (*types.Project, error) {
 	err = validate(mergedProject,
 		validateLogLevel,
 		validateProcessConfig,
+		validateProcessColors,
 		validateProcessEnvFileExists,
 		validateNoCircularDependencies,
 		validateShellConfig,

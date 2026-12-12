@@ -119,6 +119,7 @@ processes:
   server:
     command: "python3 -m http.server 404{{.PC_REPLICA_NUM}}"
     is_tty: true
+    color: blue
     readiness_probe:
       http_get:
         host: "127.0.0.1"

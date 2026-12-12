@@ -80,6 +80,59 @@ log_configuration:
 | `no_color`         | Disable ANSII colors in the log file.                        | `disable_json: true`                                         | `false`                                                      |
 | `flush_each_line`  | Disable buffering and flush each line to the log file.       |                                                              | `false`                                                      |
 
+## Console Output Without the TUI
+
+When the TUI is disabled (`-t=false`), process-compose prints the output of every process to its own stdout, prefixing each line with the process name:
+
+```
+[api	] INFO:     Uvicorn running on http://127.0.0.1:8000
+[worker	] processing job 42
+```
+
+### Process Name Color
+
+By default, the color of the name prefix is derived from the process name, so it stays the same across runs but different processes can end up with the same color. Use `color` to choose it:
+
+```yaml
+processes:
+  api:
+    command: "uvicorn app.main:app"
+    color: "#5fafff"
+  worker:
+    command: "python worker.py"
+    color: 214
+  db:
+    command: "postgres -D ./data"
+    color: bright-magenta
+```
+
+`color` accepts:
+
+| Format                 | Example                    | Notes                                                                                       |
+|------------------------|----------------------------|---------------------------------------------------------------------------------------------|
+| Color name             | `cyan`, `bright-cyan`      | `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and their `bright-` variants. Follows your terminal theme. |
+| 256-color palette index | `214`                      | `0`-`255`. Requires a 256-color terminal.                                                    |
+| Hex RGB                | `"#5fafff"`                | Requires a true-color terminal. Quote it, since `#` starts a YAML comment.                   |
+
+All replicas of a process share its color. An invalid color is reported as a warning and the default color is used instead, unless [`is_strict`](configuration.md#strict-configuration-validation) is set, in which case the project fails to load.
+
+### Stderr Color
+
+By default, lines a process writes to stderr are printed in red. Many tools write ordinary output to stderr, so this can be turned off for a process or for the whole project:
+
+```yaml
+disable_stderr_color: true # all processes
+
+processes:
+  api:
+    command: "uvicorn app.main:app"
+    disable_stderr_color: true # only this process
+```
+
+Stderr is printed without color when either the project or the process sets `disable_stderr_color: true`. Neither setting affects the TUI or the log files, which never color stderr.
+
+> :bulb: Both settings only change the colors process-compose adds. ANSI colors written by the processes themselves are printed as they are. Setting the `NO_COLOR` environment variable, or redirecting the output to a file or a pipe, turns off the colors process-compose adds.
+
 ## Process Compose Internal Log
 
 Default log location: `/tmp/process-compose-$USER.log`

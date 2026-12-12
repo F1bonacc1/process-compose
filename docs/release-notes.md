@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New Features
+
+- Added a per-process [`color`](https://f1bonacc1.github.io/process-compose/logging/#process-name-color) for the process name prefix in the console output when the TUI is disabled (`-t=false`). It accepts a color name (`cyan`, `bright-cyan`), a 256-color palette index (`214`) or a hex RGB value (`"#5fafff"`). Processes without it keep the color derived from their name, addresses issue #585.
+- Added [`disable_stderr_color`](https://f1bonacc1.github.io/process-compose/logging/#stderr-color), at the project or process level, to print stderr lines without the red color in the console output when the TUI is disabled, for tools that write ordinary output to stderr, addresses issue #585.
+
 ### Bug Fixes
 
 - Fixed concurrent probe shutdowns panicking with `close of closed channel`. Probe starts and stops are now serialized, and a pending initial-delay start cannot revive a stopped or superseded probe.

@@ -71,6 +71,7 @@ type Process struct {
 	readyProber          *health.Prober
 	shellConfig          command.ShellConfig
 	printLogs            bool
+	disableStderrColor   bool
 	isMain               bool
 	extraArgs            []string
 	isStopped            atomic.Bool
@@ -123,7 +124,7 @@ func NewProcess(opts ...ProcOpts) *Process {
 	for _, opt := range opts {
 		opt(proc)
 	}
-	proc.procColor = pclog.Name2Color(proc.getName())
+	proc.procColor = pclog.ProcColor(proc.procConf.Color, proc.getName())
 
 	proc.procLogReadyCtx, proc.readyLogCancelFn = context.WithCancelCause(context.Background())
 	proc.procRunCtx, proc.runCancelFn = context.WithCancel(context.Background())
@@ -986,7 +987,7 @@ func (p *Process) checkElevatedProcOutput(line string) {
 func (p *Process) handleInfo(message string) {
 	p.logger.Info(message, p.getName(), p.procConf.ReplicaNum)
 	if p.printLogs {
-		fmt.Printf("[%s\t] %s\n", p.procColor(p.getName()), message)
+		fmt.Print(p.formatPrintedLine(message, false))
 	}
 	p.logBuffer.Write(message)
 }
@@ -994,9 +995,19 @@ func (p *Process) handleInfo(message string) {
 func (p *Process) handleError(message string) {
 	p.logger.Error(message, p.getName(), p.procConf.ReplicaNum)
 	if p.printLogs {
-		fmt.Printf("[%s\t] %s\n", p.procColor(p.getName()), p.redColor(message))
+		fmt.Print(p.formatPrintedLine(message, true))
 	}
 	p.logBuffer.Write(message)
+}
+
+// formatPrintedLine formats an output line for the non-TUI console output:
+// the colored process name prefix, then the message, which is red for stderr
+// unless disable_stderr_color is set.
+func (p *Process) formatPrintedLine(message string, isStderr bool) string {
+	if isStderr && !p.disableStderrColor {
+		message = p.redColor(message)
+	}
+	return fmt.Sprintf("[%s\t] %s\n", p.procColor(p.getName()), message)
 }
 
 func (p *Process) isState(state string) bool {

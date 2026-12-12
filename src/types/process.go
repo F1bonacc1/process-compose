@@ -43,6 +43,8 @@ type (
 		ReadyLogLine            string              `yaml:"ready_log_line,omitempty" json:"readyLogLine,omitempty"`
 		ShutDownParams          ShutDownParams      `yaml:"shutdown,omitempty" json:"shutDownParams"`
 		DisableAnsiColors       bool                `yaml:"disable_ansi_colors,omitempty" json:"disableAnsiColors,omitempty"`
+		DisableStderrColor      bool                `yaml:"disable_stderr_color,omitempty" json:"disableStderrColor,omitempty"`
+		Color                   string              `yaml:"color,omitempty" json:"color,omitempty" jsonschema:"oneof_type=string;integer"`
 		WorkingDir              string              `yaml:"working_dir,omitempty" json:"workingDir,omitempty"`
 		Namespace               Namespaces          `yaml:"namespace,omitempty" json:"namespace,omitempty"`
 		Replicas                int                 `yaml:"replicas,omitempty" json:"replicas,omitempty"`

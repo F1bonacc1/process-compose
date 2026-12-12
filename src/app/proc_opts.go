@@ -64,6 +64,12 @@ func withPrintLogs(printLogs bool) ProcOpts {
 	}
 }
 
+func withDisableStderrColor(disable bool) ProcOpts {
+	return func(p *Process) {
+		p.disableStderrColor = disable
+	}
+}
+
 func withIsMain(isMain bool) ProcOpts {
 	return func(p *Process) {
 		p.isMain = isMain

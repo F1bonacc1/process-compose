@@ -298,6 +298,7 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 		withProcLog(procLog),
 		withShellConfig(*p.project.ShellConfig),
 		withPrintLogs(printLogs),
+		withDisableStderrColor(p.project.DisableStderrColor || config.DisableStderrColor),
 		withIsMain(isMain),
 		withExtraArgs(extraArgs),
 		withLogsTruncate(p.truncateLogs || config.TruncateLog),

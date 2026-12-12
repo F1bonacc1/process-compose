@@ -321,6 +321,8 @@ components:
                     items:
                         type: string
                     type: array
+                color:
+                    type: string
                 command:
                     type: string
                 dependsOn:
@@ -332,6 +334,8 @@ components:
                 disableCommandRendering:
                     type: boolean
                 disableDotEnv:
+                    type: boolean
+                disableStderrColor:
                     type: boolean
                 disabled:
                     type: boolean
@@ -554,6 +558,8 @@ components:
         types.Project:
             properties:
                 disableEnvExpansion:
+                    type: boolean
+                disableStderrColor:
                     type: boolean
                 dotEnvVars:
                     additionalProperties:

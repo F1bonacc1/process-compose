@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
+	"github.com/f1bonacc1/process-compose/src/pclog"
 	"github.com/f1bonacc1/process-compose/src/types"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -157,6 +158,27 @@ func validateDependencyIsEnabled(p *types.Project) error {
 				}
 				log.Error().Msg(errStr)
 			}
+		}
+	}
+	return nil
+}
+
+// validateProcessColors checks the `color` of every process. An invalid color
+// falls back to the color derived from the process name, so it only fails the
+// load in strict mode.
+func validateProcessColors(p *types.Project) error {
+	seen := map[string]bool{}
+	for _, proc := range p.Processes {
+		if proc.Color == "" || seen[proc.Name] {
+			continue
+		}
+		seen[proc.Name] = true
+		if _, err := pclog.ParseColor(proc.Color); err != nil {
+			err = fmt.Errorf("process '%s': %w", proc.Name, err)
+			if p.IsStrict {
+				return err
+			}
+			log.Warn().Err(err).Msg("Ignoring process color")
 		}
 	}
 	return nil

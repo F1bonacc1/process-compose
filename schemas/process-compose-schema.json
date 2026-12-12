@@ -282,6 +282,19 @@
         "disable_ansi_colors": {
           "type": "boolean"
         },
+        "disable_stderr_color": {
+          "type": "boolean"
+        },
+        "color": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
         "working_dir": {
           "type": "string"
         },
@@ -443,6 +456,9 @@
           "$ref": "#/$defs/EnvCmd"
         },
         "ordered_shutdown": {
+          "type": "boolean"
+        },
+        "disable_stderr_color": {
           "type": "boolean"
         },
         "file_names": {
