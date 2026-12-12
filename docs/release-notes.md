@@ -10,6 +10,7 @@
 ### Bug Fixes
 
 - Fixed concurrent probe shutdowns panicking with `close of closed channel`. Probe starts and stops are now serialized, and a pending initial-delay start cannot revive a stopped or superseded probe.
+- Fixed the merge order when more than one `-f` file uses [`extends`](https://f1bonacc1.github.io/process-compose/merge/): a later file's base was merged before the earlier files, so an earlier file could override the later one. Each base is now merged right before the file that extends it. If you worked around the old order, check which values win, addresses issue #593, by @aliassar.
 
 ## [v1.124.0] - 2026-10-27
 
