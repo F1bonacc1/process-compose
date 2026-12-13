@@ -56,7 +56,9 @@ func (hd *helpDialog) StylesChanged(s *config.Styles) {
 		for c := 0; c < hd.table.GetColumnCount(); c++ {
 			switch c {
 			case 1:
-				hd.table.GetCell(r, c).SetTextColor(s.FgColor())
+				cell := hd.table.GetCell(r, c)
+				cell.SetTextColor(s.FgColor())
+				cell.SetSelectedStyle(reversedStyle(s.FgColor(), s.BgColor()))
 			case 0:
 				cell := hd.table.GetCell(r, c)
 				if cell.Text == logs || cell.Text == processes {
