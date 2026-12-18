@@ -52,6 +52,22 @@ func Test_validateScheduledProcessScaling(t *testing.T) {
 			wantErr: false, // Should warn but not error
 		},
 		{
+			name: "Empty schedule block is not a scheduled process (strict)",
+			args: args{
+				p: &types.Project{
+					Processes: types.Processes{
+						"plain": {
+							Name:     "plain",
+							Replicas: 2,
+							Schedule: &types.ScheduleConfig{},
+						},
+					},
+					IsStrict: true,
+				},
+			},
+			wantErr: false, // No cron or interval, so nothing is scheduled
+		},
+		{
 			name: "Invalid scaled scheduled process (strict)",
 			args: args{
 				p: &types.Project{
