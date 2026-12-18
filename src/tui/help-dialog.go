@@ -43,16 +43,22 @@ func (hd *helpDialog) StylesChanged(s *config.Styles) {
 	hd.table.SetBackgroundColor(s.BgColor())
 	hd.table.SetBorderColor(s.BorderColor())
 	hd.table.SetTitleColor(s.Body().SecondaryTextColor.Color())
-	hd.closeButton.SetLabelColor(s.Dialog().ButtonFgColor.Color())
-	hd.closeButton.SetBackgroundColor(s.Dialog().ButtonBgColor.Color())
-
-	hd.closeButton.SetLabelColorActivated(s.Dialog().ButtonFgColor.Color())
-	hd.closeButton.SetBackgroundColorActivated(s.Dialog().ButtonBgColor.Color())
+	// SetBackgroundColor is the inherited Box method; Button.Draw overwrites
+	// it with the style background, so set the styles directly.
+	dlg := s.Dialog()
+	hd.closeButton.SetStyle(tcell.StyleDefault.
+		Background(dlg.ButtonBgColor.Color()).
+		Foreground(dlg.ButtonFgColor.Color()))
+	hd.closeButton.SetActivatedStyle(tcell.StyleDefault.
+		Background(dlg.ButtonFocusBgColor.Color()).
+		Foreground(dlg.ButtonFocusFgColor.Color()))
 	for r := 0; r < hd.table.GetRowCount(); r++ {
 		for c := 0; c < hd.table.GetColumnCount(); c++ {
 			switch c {
 			case 1:
-				hd.table.GetCell(r, c).SetTextColor(s.FgColor())
+				cell := hd.table.GetCell(r, c)
+				cell.SetTextColor(s.FgColor())
+				cell.SetSelectedStyle(reversedStyle(s.FgColor(), s.BgColor()))
 			case 0:
 				cell := hd.table.GetCell(r, c)
 				if cell.Text == logs || cell.Text == processes {

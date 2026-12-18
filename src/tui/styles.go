@@ -10,6 +10,13 @@ func (pv *pcView) setStyles(s *config.Styles) {
 	pv.styles = s
 }
 
+// reversedStyle returns a cell's selected style: its own colors with
+// reverse video. Swapping fg/bg (tview's default) is a no-op when both
+// are ColorDefault, while reverse still inverts at the terminal.
+func reversedStyle(fg, bg tcell.Color) tcell.Style {
+	return tcell.StyleDefault.Foreground(fg).Background(bg).Reverse(true)
+}
+
 func (pv *pcView) StylesChanged(s *config.Styles) {
 	pv.setStyles(s)
 
@@ -47,7 +54,9 @@ func (pv *pcView) setProcTableStyles(s *config.Styles) {
 			if c == 0 {
 				continue
 			}
-			pv.procTable.GetCell(r, c).SetTextColor(s.Style.ProcTable.FgColor.Color())
+			cell := pv.procTable.GetCell(r, c)
+			cell.SetTextColor(s.Style.ProcTable.FgColor.Color())
+			cell.SetSelectedStyle(reversedStyle(s.Style.ProcTable.FgColor.Color(), s.BgColor()))
 		}
 	}
 }
