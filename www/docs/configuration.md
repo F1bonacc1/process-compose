@@ -127,10 +127,10 @@ Process Compose provides 2 ways to disable the automatic environment variables e
 
    ```yaml
    processes:
-    foo:
-      command: echo I am $$ENV_TEST
+     foo:
+       command: echo I am $$ENV_TEST
        environment:
-        - 'ENV_TEST=ready'
+         - 'ENV_TEST=ready'
    ```
 
    **Output**: `I am ready`
@@ -140,10 +140,10 @@ Process Compose provides 2 ways to disable the automatic environment variables e
    ```yaml
    disable_env_expansion: true
    processes:
-    foo:
-      command: echo I am $ENV_TEST
+     foo:
+       command: echo I am $ENV_TEST
        environment:
-        - 'ENV_TEST=ready'
+         - 'ENV_TEST=ready'
    ```
 
    **Output**: `I am ready`
