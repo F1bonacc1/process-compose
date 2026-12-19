@@ -36,11 +36,12 @@ var (
 		Use:   "process-compose",
 		Short: "Processes scheduler and orchestrator",
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
-			// Client-mode invocations log to a separate file so they don't
+			// Client-mode invocations, including shell completion (see
+			// isCompletionCmd), log to a separate file so they don't
 			// truncate the log of a running server: PC_CLIENT_LOG_FILE, or a
 			// "-client" sibling of the server's path. Only an explicit
 			// --log-file needs to be checked here.
-			if !cmd.Flags().Changed(flagLogFile) && (isClientCmd(cmd) || *pcFlags.IsDetachedWithTui) {
+			if !cmd.Flags().Changed(flagLogFile) && (isClientCmd(cmd) || isCompletionCmd(cmd) || *pcFlags.IsDetachedWithTui) {
 				*pcFlags.LogFile = config.GetClientLogFilePath()
 			}
 			logFile = setupLogger()
@@ -308,6 +309,16 @@ func isClientCmd(cmd *cobra.Command) bool {
 	return false
 }
 
+// isCompletionCmd reports whether cmd is one of the shell completion commands
+// that cobra adds itself: the hidden `__complete` (or its `__completeNoDesc`
+// alias), which shells run on every <TAB>, or `completion <shell>`, which
+// prints the completion script and is often run from shell startup files, as
+// in `source <(process-compose completion bash)`.
+func isCompletionCmd(cmd *cobra.Command) bool {
+	return cmd.Name() == cobra.ShellCompRequestCmd ||
+		(cmd.HasParent() && cmd.Parent().Name() == "completion")
+}
+
 func isUnixSocketMode(cmd *cobra.Command) bool {
 	cobra.OnFinalize()
 	return *pcFlags.IsUnixSocket ||
@@ -352,9 +363,11 @@ func (f refreshRateFlag) Type() string {
 // shouldCheckForUpdates reports whether this invocation should query GitHub
 // for a newer release. Client commands are skipped: they are short-lived and
 // often run from scripts in a loop, and every check spends the machine's
-// unauthenticated GitHub API quota (60 requests per hour per IP).
+// unauthenticated GitHub API quota (60 requests per hour per IP). Shell
+// completion commands are skipped too: they run on every <TAB> or at shell
+// startup, and PersistentPostRun would delay them while it waits for the check.
 func shouldCheckForUpdates(cmd *cobra.Command) bool {
-	if config.CheckForUpdates != "true" || isMCPStdio || isClientCmd(cmd) {
+	if config.CheckForUpdates != "true" || isMCPStdio || isClientCmd(cmd) || isCompletionCmd(cmd) {
 		return false
 	}
 	isVersionUpdate := cmd.Name() == versionUpdateCmd.Name() && cmd.Parent() != nil && cmd.Parent().Name() == versionCmd.Name()

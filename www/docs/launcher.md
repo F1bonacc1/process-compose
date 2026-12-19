@@ -5,10 +5,10 @@
 ```yaml
 processes:
   process1:
-   description: This process will sleep for 2 seconds
+    description: This process will sleep for 2 seconds
     command: "sleep 2"
   process2:
-   description: This process will sleep for 3 seconds
+    description: This process will sleep for 3 seconds
     command: "sleep 3"
 ```
 
@@ -185,13 +185,13 @@ In some situations a process's log output is a simple way to determine if it is 
 ```yaml hl_lines="6 12"
 processes:
   world:
-   command: "echo Connected"
+    command: "echo Connected"
     depends_on:
       hello:
         condition: process_log_ready
   hello:
-   command: |
-     echo 'Preparing...'
+    command: |
+      echo 'Preparing...'
       sleep 1
       echo 'I am ready to accept connections now'
     ready_log_line: "ready to accept connections" # equal to *.ready to accept connections.*\n regex
