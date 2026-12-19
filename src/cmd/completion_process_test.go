@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -172,6 +174,40 @@ func TestCompleteProcessNamesFromConfigListedTwice(t *testing.T) {
 	got, _ := completeProcessNamesFromConfig(false)(nil, nil, "")
 	if want := []string{"base_proc", "top_proc"}; !slices.Equal(got, want) {
 		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
+func TestCompleteProcessNamesFromServer(t *testing.T) {
+	srv := httptest.NewServer(processesHandler(t, "web", "db", "cache"))
+	t.Cleanup(srv.Close)
+	host, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("parse test server address: %v", err)
+	}
+
+	// getClient() reads process-wide flags; restore them after the test.
+	origUDS, origAddr, origPort := *pcFlags.IsUnixSocket, *pcFlags.Address, *pcFlags.PortNum
+	t.Cleanup(func() {
+		*pcFlags.IsUnixSocket, *pcFlags.Address, *pcFlags.PortNum = origUDS, origAddr, origPort
+	})
+	*pcFlags.IsUnixSocket, *pcFlags.Address = false, host
+	if *pcFlags.PortNum, err = strconv.Atoi(port); err != nil {
+		t.Fatalf("parse test server port: %v", err)
+	}
+	// With PC_SOCKET_PATH set, the helper would switch to a unix socket.
+	t.Setenv(config.EnvVarUnixSocketPath, "")
+
+	got, directive := completeProcessNamesFromServer(false)(&cobra.Command{}, nil, "")
+	if want := []string{"cache", "db", "web"}; !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+	if directive != cobra.ShellCompDirectiveNoFileComp {
+		t.Errorf("directive = %d, want NoFileComp", directive)
+	}
+
+	got, _ = completeProcessNamesFromServer(false)(&cobra.Command{}, []string{"web"}, "")
+	if want := []string{"cache", "db"}; !slices.Equal(got, want) {
+		t.Errorf("names after `web` = %v, want %v", got, want)
 	}
 }
 
