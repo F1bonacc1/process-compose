@@ -67,9 +67,9 @@ func completeProcessNamesFromConfig(single bool) func(*cobra.Command, []string, 
 		}
 		// project.Processes is keyed by replica name (`web-0` and `web-1` for
 		// `web` with `replicas: 2`). `up` accepts replica names, so it gets the
-		// keys. `run` (the single=true case) matches PROCESS against the
-		// configured name, so it gets `web`; the map turns the two replicas into
-		// one entry.
+		// keys. `run` (the single=true case) accepts them too, but it gets only
+		// the configured name `web`, which runs every replica, to keep the list
+		// short; the map turns the two replicas into one entry.
 		descriptions := make(map[string]string)
 		for replicaName, proc := range project.Processes {
 			name := replicaName

@@ -2,6 +2,7 @@ package app
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -542,5 +543,76 @@ func TestProjectRunner_getNamespaceProcesses(t *testing.T) {
 				t.Errorf("getNamespaceProcesses() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSelectRunningProcessesNoDeps(t *testing.T) {
+	tests := []struct {
+		selected []string
+		enabled  []string
+		wantErr  bool
+	}{
+		{selected: []string{"web"}, enabled: []string{"web-0", "web-1"}},
+		{selected: []string{"web-1"}, enabled: []string{"web-1"}},
+		{selected: []string{"db", "web-0"}, enabled: []string{"db", "web-0"}},
+		{selected: []string{"typo"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		project := &types.Project{Processes: types.Processes{
+			"web-0": {Name: "web", ReplicaName: "web-0"},
+			"web-1": {Name: "web", ReplicaName: "web-1"},
+			"db":    {Name: "db", ReplicaName: "db"},
+		}}
+		err := selectRunningProcessesNoDeps(project, tt.selected)
+		if tt.wantErr {
+			if err == nil {
+				t.Errorf("selecting %v: want an error", tt.selected)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("selecting %v: %v", tt.selected, err)
+		}
+		var enabled []string
+		for name, proc := range project.Processes {
+			if !proc.Disabled {
+				enabled = append(enabled, name)
+			}
+		}
+		slices.Sort(enabled)
+		if !slices.Equal(enabled, tt.enabled) {
+			t.Errorf("selecting %v: enabled = %v, want %v", tt.selected, enabled, tt.enabled)
+		}
+	}
+}
+
+func TestIsMainProcess(t *testing.T) {
+	processes := []types.ProcessConfig{
+		{Name: "web", ReplicaName: "web-0"},
+		{Name: "web", ReplicaName: "web-1"},
+		{Name: "db", ReplicaName: "db"},
+		// `POST /project` can add a process without a replica name.
+		{Name: "api"},
+	}
+	tests := []struct {
+		mainProcess string
+		main        []string
+	}{
+		{mainProcess: "web", main: []string{"web-0", "web-1"}},
+		{mainProcess: "web-1", main: []string{"web-1"}},
+		{mainProcess: "db", main: []string{"db"}},
+		{mainProcess: ""},
+	}
+	for _, tt := range tests {
+		p := &ProjectRunner{mainProcess: tt.mainProcess}
+		var main []string
+		for i := range processes {
+			if p.isMainProcess(&processes[i]) {
+				main = append(main, processes[i].ReplicaName)
+			}
+		}
+		if !slices.Equal(main, tt.main) {
+			t.Errorf("run %q: main processes = %q, want %q", tt.mainProcess, main, tt.main)
+		}
 	}
 }
