@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## [v1.130.0] - 2026-12-20
 
 ### Breaking Changes
 
@@ -11,11 +11,26 @@
 - Added a per-process [`color`](https://f1bonacc1.github.io/process-compose/logging/#process-name-color) for the process name prefix in the console output when the TUI is disabled (`-t=false`). It accepts a color name (`cyan`, `bright-cyan`), a 256-color palette index (`214`) or a hex RGB value (`"#5fafff"`). Processes without it keep the color derived from their name, addresses issue #585.
 - Added [`disable_stderr_color`](https://f1bonacc1.github.io/process-compose/logging/#stderr-color), at the project or process level, to print stderr lines without the red color in the console output when the TUI is disabled, for tools that write ordinary output to stderr, addresses issue #585.
 - Added [`max_concurrent_startups`](https://f1bonacc1.github.io/process-compose/launcher/#limit-concurrent-startups) in a new top-level `namespaces` section, to cap how many processes of a namespace can be starting at the same time. A process frees its slot once it is ready, exits, or `startup_timeout` passes, and processes waiting for a slot show the new `Queued` status, addresses issue #534.
+- Added shell completion of process names for [`run`](https://f1bonacc1.github.io/process-compose/cli/process-compose_run/), [`up`](https://f1bonacc1.github.io/process-compose/cli/process-compose_up/) and [`process start`](https://f1bonacc1.github.io/process-compose/cli/process-compose_process_start/), [`stop`](https://f1bonacc1.github.io/process-compose/cli/process-compose_process_stop/) and [`restart`](https://f1bonacc1.github.io/process-compose/cli/process-compose_process_restart/). `run` and `up` read the names and descriptions from the configuration files, while the `process` commands ask the running server. It works in every shell supported by [`process-compose completion`](https://f1bonacc1.github.io/process-compose/cli/process-compose_completion/), by @ilyagr.
+- Allowed [`ready_log_line` together with a `readiness_probe`](https://f1bonacc1.github.io/process-compose/launcher/#combining-with-a-readiness-probe), which used to fail the project load. The log line releases `process_log_ready` dependents, and the probe alone decides when the process is healthy, addresses issue #531.
+- The OpenAPI spec of the [REST API](https://f1bonacc1.github.io/process-compose/client/#rest-api) now marks the fields that are always present as required, so generated clients no longer treat them as optional, and describes the request body of `POST /project`, addresses issue #537.
 
 ### Bug Fixes
 
 - Fixed concurrent probe shutdowns panicking with `close of closed channel`. Probe starts and stops are now serialized, and a pending initial-delay start cannot revive a stopped or superseded probe.
 - Fixed the merge order when more than one `-f` file uses [`extends`](https://f1bonacc1.github.io/process-compose/merge/): a later file's base was merged before the earlier files, so an earlier file could override the later one. Each base is now merged right before the file that extends it. If you worked around the old order, check which values win, addresses issue #593, by @aliassar.
+- Fixed stopping a process that exits right after the stop signal: the stop could miss the exit, wait for the whole [`shutdown.timeout_seconds`](https://f1bonacc1.github.io/process-compose/launcher/#termination-parameters) and then fail with `no such process`. The timeout also no longer kills the next run of a process that was restarted in the meantime by its `availability` policy, addresses issue #589, by @aliassar.
+- Fixed [`up` and `run` with `--no-deps`](https://f1bonacc1.github.io/process-compose/launcher/#run-only-specific-processes) disabling every process, and hanging without the TUI, when given a replica name (e.g. `web-0`) or a misspelled name. Replica names are now accepted and unknown names fail with an error. `run web-0` also attaches the replica to the terminal and passes it the arguments after `--`, by @ilyagr.
+- Fixed a malformed `${...}` expression in the configuration shutting down the whole server when the project was [reloaded](https://f1bonacc1.github.io/process-compose/configuration/#project-edit) from the TUI or the API. The reload now reports the error, by @ilyagr.
+- Fixed [`process-compose completion <shell>`](https://f1bonacc1.github.io/process-compose/cli/process-compose_completion/) and pressing `<TAB>` truncating the [log file](https://f1bonacc1.github.io/process-compose/logging/#process-compose-internal-log) of a running server. They also no longer check GitHub for a newer release, by @ilyagr.
+- Fixed binaries built from source with `go build` or `go install ...@<commit>` being told to update to an older release, by @ilyagr.
+- Fixed the terminal title escape sequence being written to stdout when it is piped or redirected, addresses issue #583.
+- Fixed the selected row being invisible in the TUI process table and help dialog with [themes](https://f1bonacc1.github.io/process-compose/tui/#tui-themes) that use the terminal's `default` colors, by @terlar.
+- Fixed the Close button of the TUI help dialog ignoring the button colors of the [theme](https://f1bonacc1.github.io/process-compose/tui/#tui-themes), by @terlar.
+- Fixed a process with an empty `schedule` block (no `cron` or `interval`) and more than one replica being rejected as a [scheduled process that cannot be scaled](https://f1bonacc1.github.io/process-compose/scheduled-processes/#scaling-restrictions), by @Branson404.
+- Fixed documentation examples that failed to load because of invalid YAML, by @joaothallis.
+
+---
 
 ## [v1.124.0] - 2026-10-27
 
