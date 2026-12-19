@@ -18,7 +18,7 @@ in
 
   nativeBuildInputs = [ installShellFiles ];
 
-  vendorHash = "sha256-Je5L5/Yrss/mfwMty0PdWZChTIue24u447zGConInAA=";
+  vendorHash = "sha256-vRbn+0VWfAde/MwyHb1bkjgm4edaAGKtoW5L+6YTCus=";
   #vendorHash = lib.fakeHash;
 
   postInstall = ''
