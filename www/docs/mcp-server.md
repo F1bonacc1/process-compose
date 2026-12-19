@@ -202,7 +202,7 @@ arguments:
 If you need to include literal `@{...}` text in your command (not as an argument placeholder), escape it with a backslash:
 
 ```yaml
-command: "echo 'Use \@{name} syntax for placeholders'"
+command: echo 'Use \@{name} syntax for placeholders'
 ```
 
 This will produce: `Use @{name} syntax for placeholders` (without substitution)
