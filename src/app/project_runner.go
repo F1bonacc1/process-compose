@@ -276,6 +276,16 @@ func (p *ProjectRunner) Run() error {
 	}
 }
 
+// isMainProcess reports whether config describes the PROCESS that `run` runs in
+// the foreground. As in the process selection, `run` accepts its configured
+// name (`web`: every replica) or a replica name (`web-0`: that replica only).
+// Without `run`, mainProcess is empty and no process is the main one, not even
+// one added through `POST /project` without a replica name.
+func (p *ProjectRunner) isMainProcess(config *types.ProcessConfig) bool {
+	return p.mainProcess != "" &&
+		(config.Name == p.mainProcess || config.ReplicaName == p.mainProcess)
+}
+
 func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 	procLogger := p.logger
 	if isStringDefined(config.LogLocation) {
@@ -288,7 +298,7 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) {
 		procLog = pclog.NewLogBuffer(0)
 	}
 	procState := p.newIncarnationState(config)
-	isMain := config.Name == p.mainProcess
+	isMain := p.isMainProcess(config)
 	hasMain := p.mainProcess != ""
 	printLogs := !hasMain && !p.isTuiOn && !p.project.MCPServer.IsStdio()
 	extraArgs := []string{}
@@ -1684,8 +1694,14 @@ func selectRunningProcessesNoDeps(project *types.Project, procList []string) err
 	if len(procList) == 0 {
 		return nil
 	}
+	// Fail on unknown names, as selectRunningProcesses does.
+	if _, err := project.GetProcesses(procList...); err != nil {
+		log.Err(err).Msgf("Failed select processes")
+		return err
+	}
 	for name, proc := range project.Processes {
-		found := slices.Contains(procList, proc.Name)
+		// Accept both the configured name (`web`) and replica names (`web-0`).
+		found := slices.Contains(procList, proc.Name) || slices.Contains(procList, name)
 		if !found {
 			proc.Disabled = true
 		} else {

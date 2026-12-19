@@ -141,7 +141,7 @@ func TestCompleteProcessNamesFromConfig(t *testing.T) {
 	})
 }
 
-// `run` takes the configured name (`web`), not the replica names (`web-0`).
+// `run` is offered the configured name (`web`), not the replica names (`web-0`).
 func TestCompleteProcessNamesFromConfigReplicas(t *testing.T) {
 	// The helper reads the package-global opts; restore it after the test.
 	orig := opts
