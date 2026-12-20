@@ -159,6 +159,13 @@ func (p *Process) run() int {
 loop:
 	for {
 		err := p.setStateAndRun(p.getStartingStateName(), p.getProcessStarter())
+		// A refused start must leave the loop above the err != nil block. The
+		// starter did not run, so cmdExited is either nil or the channel the
+		// previous run already closed, and closing either one panics.
+		if errors.Is(err, errStoppedBeforeStart) {
+			break loop
+		}
+
 		// Only this goroutine replaces cmdExited, so reading it unlocked is safe.
 		runExited := p.cmdExited
 		if err != nil {
@@ -1089,8 +1096,16 @@ func (p *Process) getStatusName() string {
 	return p.procState.Status
 }
 
+var errStoppedBeforeStart = errors.New("process was stopped before it started")
+
 func (p *Process) setStateAndRun(state string, runnable func() error) error {
 	p.stateMtx.Lock()
+	// A stop that found the process Pending or Restarting signalled nothing,
+	// so it must keep the command from launching.
+	if p.procRunCtx.Err() != nil {
+		p.stateMtx.Unlock()
+		return errStoppedBeforeStart
+	}
 	p.procState.Status = state
 	p.onStateChange(state)
 	ev := p.snapshotEventLocked()
