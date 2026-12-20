@@ -155,3 +155,44 @@ func TestStopTimeoutSparesRestartedRun(t *testing.T) {
 		t.Errorf("restarted run pid %d is gone: %v", nextPid, err)
 	}
 }
+
+type stopRecorder struct {
+	command.Commander
+	signal int
+}
+
+func (c *stopRecorder) Stop(sig int, _ bool) error {
+	c.signal = sig
+	return syscall.ESRCH
+}
+
+// A shutdown command can fail after the process it was stopping has exited.
+func TestConfiguredStopFailure(t *testing.T) {
+	proc := &Process{
+		procConf:    &types.ProcessConfig{ReplicaName: "worker"},
+		shellConfig: *command.DefaultShellConfig(),
+	}
+	params := types.ShutDownParams{ShutDownCommand: "exit 1"}
+	for _, tt := range []struct {
+		name       string
+		exited     bool
+		wantSignal int
+	}{
+		{"already reaped", true, 0},
+		{"exits during fallback", false, int(syscall.SIGKILL)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			exited := make(chan struct{})
+			if tt.exited {
+				close(exited)
+			}
+			cmd := &stopRecorder{}
+			if err := proc.doConfiguredStop(cmdRun{cmd: cmd, exited: exited}, params); err != nil {
+				t.Errorf("doConfiguredStop: %v", err)
+			}
+			if cmd.signal != tt.wantSignal {
+				t.Errorf("signal = %d, want %d", cmd.signal, tt.wantSignal)
+			}
+		})
+	}
+}

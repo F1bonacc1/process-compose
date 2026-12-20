@@ -650,9 +650,14 @@ func (p *Process) doConfiguredStop(run cmdRun, params types.ShutDownParams) erro
 	cmd.SetDir(p.procConf.WorkingDir)
 
 	if err := cmd.Run(); err != nil {
-		// the process termination timedout and it will be killed
 		log.Error().Msgf("terminating %s with timeout %d failed - %s", p.getName(), timeout, err.Error())
-		return run.cmd.Stop(int(syscall.SIGKILL), false)
+		// The process may have exited while the shutdown command was running.
+		select {
+		case <-run.exited:
+			return nil
+		default:
+			return p.forceKill(run)
+		}
 	}
 	return nil
 }
