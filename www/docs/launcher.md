@@ -229,6 +229,10 @@ processes:
 
 > :bulb: The readiness probe starts with the process, not after the log line. If it can't pass until `db-init` finishes, make sure `failure_threshold` × `period_seconds` covers the init time. Otherwise the process is stopped when the probe gives up, and restarted only if its `availability` policy says so.
 
+> :bulb: A process with a `ready_log_line` is not considered ready (e.g. by `process-compose project is-ready` or `--detach-on-success`) until the line is printed. A process that exits without printing it, or that is stopped, is not ready.
+
+> :bulb: The line is only detected in output that Process Compose captures, so it does not affect the readiness of [foreground processes](#foreground-processes) started from the TUI, [interactive processes](interactive-processes.md), the process selected by `process-compose run`, or elevated processes when the TUI is disabled.
+
 ## Run only specific processes
 
 For testing and debugging purposes, especially when your `process-compose.yaml` file contains many processes, you might want to specify only a subset of processes to run. For example:
