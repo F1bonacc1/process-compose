@@ -644,10 +644,11 @@ func TestProjectRunner_newIncarnationStateLogReadiness(t *testing.T) {
 		},
 		{name: "interactive", proc: types.ProcessConfig{ReadyLogLine: "ready", IsInteractive: true}},
 		{name: "run-selected process", proc: types.ProcessConfig{ReadyLogLine: "ready"}, mainProcess: procName},
+		{name: "run-selected replica", proc: types.ProcessConfig{ReadyLogLine: "ready"}, mainProcess: procName + "-0"},
 		{name: "elevated without TUI", proc: types.ProcessConfig{ReadyLogLine: "ready", IsElevated: true}},
 		{
 			name:        "unscanned output keeps its probe",
-			proc:        types.ProcessConfig{ReadyLogLine: "ready", LivenessProbe: &health.Probe{}},
+			proc:        types.ProcessConfig{ReadyLogLine: "ready", ReadinessProbe: &health.Probe{}},
 			mainProcess: procName,
 			wantGated:   true,
 		},
@@ -662,7 +663,7 @@ func TestProjectRunner_newIncarnationStateLogReadiness(t *testing.T) {
 			}
 			proc := tt.proc
 			proc.Name = procName
-			// `process-compose run` selects a process by name, not by replica.
+			// `process-compose run` accepts either the name or the replica name.
 			proc.ReplicaName = procName + "-0"
 
 			if got := runner.newIncarnationState(&proc).HasHealthProbe; got != tt.wantGated {

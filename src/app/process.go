@@ -289,6 +289,13 @@ func usesAttachedIO(proc *types.ProcessConfig, isMain, isTuiEnabled bool) bool {
 	return isMain || (proc.IsElevated && !isTuiEnabled)
 }
 
+// scansOutput reports whether process-compose reads the process output, and so
+// can see its ready_log_line. Interactive processes own their PTY, and attached
+// ones write straight to process-compose's own stdout and stderr.
+func scansOutput(proc *types.ProcessConfig, isMain, isTuiEnabled bool) bool {
+	return !proc.IsInteractive && !usesAttachedIO(proc, isMain, isTuiEnabled)
+}
+
 func (p *Process) getProcessStarter() func() error {
 	return func() error {
 		p.cmdExited = make(chan struct{})
@@ -303,15 +310,15 @@ func (p *Process) getProcessStarter() func() error {
 			if p.truncateLogs {
 				p.logBuffer.Truncate()
 			}
-			if !p.procConf.IsInteractive {
+			if scansOutput(p.procConf, p.isMain, p.isTuiEnabled) {
 				stdout, _ := p.command.StdoutPipe()
 				p.stdOutDone = make(chan struct{})
 				go p.handleOutput(stdout, "stdout", p.handleInfo, p.stdOutDone)
-			}
-			if !p.procConf.IsTty && !p.procConf.IsInteractive {
-				stderr, _ := p.command.StderrPipe()
-				p.stdErrDone = make(chan struct{})
-				go p.handleOutput(stderr, "stderr", p.handleError, p.stdErrDone)
+				if !p.procConf.IsTty {
+					stderr, _ := p.command.StderrPipe()
+					p.stdErrDone = make(chan struct{})
+					go p.handleOutput(stderr, "stderr", p.handleError, p.stdErrDone)
+				}
 			}
 		}
 

@@ -1194,13 +1194,14 @@ func TestSystem_TestReadyLineProjectReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err.Error())
 	}
-	runErr := make(chan error, 1)
+	done := make(chan struct{})
 	go func() {
-		runErr <- runner.Run()
+		defer close(done)
+		_ = runner.Run()
 	}()
 	defer func() {
 		_ = runner.ShutDownProject()
-		<-runErr
+		<-done
 	}()
 
 	// Asserting "not ready" before the line is due would fail whenever the
