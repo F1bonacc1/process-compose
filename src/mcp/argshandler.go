@@ -182,11 +182,11 @@ func formatArgValue(value any, argType types.MCPArgumentType) (string, error) {
 		case int64:
 			return strconv.FormatInt(v, 10), nil
 		case float64:
-			return fmt.Sprintf("%g", v), nil
+			return strconv.FormatFloat(v, 'f', -1, 64), nil
 		case string:
 			// Try to parse string as number
 			if f, err := strconv.ParseFloat(v, 64); err == nil {
-				return fmt.Sprintf("%g", f), nil
+				return strconv.FormatFloat(f, 'f', -1, 64), nil
 			}
 			return "", fmt.Errorf("cannot convert string '%s' to number", v)
 		default:

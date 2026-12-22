@@ -107,6 +107,30 @@ func TestSubstituteArguments(t *testing.T) {
 			want:    "sleep 3.5",
 			wantErr: false,
 		},
+		{
+			name:    "large number value not in exponent form",
+			input:   "seq @{count}",
+			args:    map[string]any{"count": float64(1500000)},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeNumber}},
+			want:    "seq 1500000",
+			wantErr: false,
+		},
+		{
+			name:    "small number value not in exponent form",
+			input:   "sleep @{duration}",
+			args:    map[string]any{"duration": 0.00001},
+			argDefs: []types.MCPArgument{{Name: "duration", Type: types.MCPArgTypeNumber}},
+			want:    "sleep 0.00001",
+			wantErr: false,
+		},
+		{
+			name:    "number string value not in exponent form",
+			input:   "seq @{count}",
+			args:    map[string]any{"count": "2000000"},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeNumber}},
+			want:    "seq 2000000",
+			wantErr: false,
+		},
 	}
 
 	for _, tt := range tests {
