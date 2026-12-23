@@ -4,13 +4,13 @@ package command
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -35,16 +35,16 @@ func TestStopAttachedProcess(t *testing.T) {
 		// wantDescendant is whether the grandchild outlives the stop.
 		wantDescendant bool
 	}{
-		{name: "SIGTERM", script: "sleep 60 & echo $!; wait", signal: syscall.SIGTERM},
-		{name: "SIGKILL", script: "sleep 60 & echo $!; wait", signal: syscall.SIGKILL},
+		{name: "SIGTERM", script: "sleep 60 & : > $READY; wait", signal: syscall.SIGTERM},
+		{name: "SIGKILL", script: "sleep 60 & : > $READY; wait", signal: syscall.SIGKILL},
 		{
 			name:   "nested descendant",
-			script: "bash -c 'sleep 60 & echo $!; wait' & wait",
+			script: "bash -c 'sleep 60 & : > $READY; wait' & wait",
 			signal: syscall.SIGTERM,
 		},
 		{
 			name:           "parent only",
-			script:         "sleep 60 & echo $!; wait",
+			script:         "sleep 60 & : > $READY; wait",
 			signal:         syscall.SIGTERM,
 			parentOnly:     true,
 			wantDescendant: true,
@@ -55,6 +55,7 @@ func TestStopAttachedProcess(t *testing.T) {
 			helper := exec.Command(os.Args[0], "-test.run=^TestStopAttachedHelper$")
 			helper.Env = append(os.Environ(),
 				stopHelperEnv+"=1",
+				"READY="+filepath.Join(t.TempDir(), "ready"),
 				"STOP_SCRIPT="+tt.script,
 				"STOP_SIGNAL="+strconv.Itoa(int(tt.signal)),
 				"STOP_PARENT_ONLY="+strconv.FormatBool(tt.parentOnly),
@@ -69,48 +70,34 @@ func TestStopAttachedProcess(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = syscall.Kill(-helper.Process.Pid, syscall.SIGKILL) })
 
-			// The grandchild inherits stdout, so the pipe may stay open: read
-			// only the two lines the test needs.
-			scanner := bufio.NewScanner(stdout)
-			if !scanner.Scan() {
-				t.Fatalf("no descendant pid from the helper: %v", helper.Wait())
+			reader := bufio.NewReader(stdout)
+			report, err := reader.ReadString('\n')
+			if err != nil || report != "server survived\n" {
+				t.Errorf("helper report = %q (%v), want %q", report, err, "server survived\n")
 			}
-			descendant, err := strconv.Atoi(strings.TrimSpace(scanner.Text()))
-			if err != nil {
-				t.Fatalf("bad descendant pid: %v", err)
-			}
-			report := ""
-			if scanner.Scan() {
-				report = scanner.Text()
-			}
-			if report != "server survived" {
-				t.Errorf("helper report = %q, want %q", report, "server survived")
-			}
+			// The descendant inherited stdout, and the helper and its script are
+			// gone by now. So the pipe reaches its end once the descendant exits,
+			// and stays open while it runs.
+			closed := make(chan struct{})
+			go func() {
+				_, _ = io.Copy(io.Discard, reader)
+				close(closed)
+			}()
+			timeout := 5 * time.Second
 			if tt.wantDescendant {
-				if !processAlive(descendant) {
-					t.Errorf("descendant %d was signaled, want only the process itself", descendant)
-				}
-				return
+				timeout = 500 * time.Millisecond
 			}
-			deadline := time.Now().Add(5 * time.Second)
-			for processAlive(descendant) {
-				if time.Now().After(deadline) {
-					t.Fatalf("descendant %d is still running", descendant)
-				}
-				time.Sleep(20 * time.Millisecond)
+			descendantRuns := false
+			select {
+			case <-closed:
+			case <-time.After(timeout):
+				descendantRuns = true
+			}
+			if descendantRuns != tt.wantDescendant {
+				t.Errorf("descendant still runs = %v, want %v", descendantRuns, tt.wantDescendant)
 			}
 		})
 	}
-}
-
-// processAlive reports whether pid is running. A zombie doesn't count: an
-// orphan stays one until init reaps it, which a container may never do.
-func processAlive(pid int) bool {
-	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
-		return false
-	}
-	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
-	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 }
 
 // TestStopAttachedHelper is not a test of its own, see TestStopAttachedProcess.
@@ -128,8 +115,16 @@ func TestStopAttachedHelper(t *testing.T) {
 		fmt.Println("start failed:", err)
 		os.Exit(1)
 	}
-	// Give the script time to start its descendants.
-	time.Sleep(500 * time.Millisecond)
+	// The script creates the file once its descendants are started.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(os.Getenv("READY")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			fmt.Println("descendants not started")
+			os.Exit(1)
+		}
+	}
 	if err := cmd.Stop(sig, os.Getenv("STOP_PARENT_ONLY") == "true"); err != nil {
 		fmt.Println("stop failed:", err)
 		os.Exit(1)
