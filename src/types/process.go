@@ -147,7 +147,11 @@ func (p *ProcessConfig) Compare(another *ProcessConfig) bool {
 		p.LogLocation != another.LogLocation ||
 		p.ReadyLogLine != another.ReadyLogLine ||
 		p.DisableAnsiColors != another.DisableAnsiColors ||
+		p.DisableStderrColor != another.DisableStderrColor ||
+		p.Color != another.Color ||
 		p.EnvFile != another.EnvFile ||
+		p.DisableDotEnv != another.DisableDotEnv ||
+		p.LaunchTimeout != another.LaunchTimeout ||
 		p.WorkingDir != another.WorkingDir ||
 		!p.Namespace.Equal(another.Namespace) ||
 		p.Replicas != another.Replicas ||
@@ -176,6 +180,8 @@ func (p *ProcessConfig) compareCompositeFields(another *ProcessConfig) bool {
 		{p.DependsOn, another.DependsOn},
 		{p.RestartPolicy, another.RestartPolicy},
 		{p.Environment, another.Environment},
+		// Args holds the entrypoint without its first element, the program.
+		{p.Entrypoint, another.Entrypoint},
 		{p.Args, another.Args},
 		{p.Watch, another.Watch},
 		{p.SuccessExitCodes, another.SuccessExitCodes},

@@ -766,3 +766,41 @@ func TestCompareProcessConfigsSchedule(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareDetectsStartSettings(t *testing.T) {
+	base := func() *ProcessConfig {
+		return &ProcessConfig{
+			Name:          "proc",
+			Entrypoint:    []string{"python3.12", "app.py"},
+			Executable:    "python3.12",
+			Args:          []string{"app.py"},
+			LaunchTimeout: DefaultLaunchTimeout,
+		}
+	}
+	if !base().Compare(jsonRoundTrip(t, base())) {
+		t.Fatal("Compare() = false for an unchanged process, want true")
+	}
+
+	tests := []struct {
+		name   string
+		modify func(p *ProcessConfig)
+	}{
+		{"entrypoint program", func(p *ProcessConfig) {
+			p.Entrypoint = []string{"python3.13", "app.py"}
+			p.Executable = "python3.13"
+		}},
+		{"launch_timeout_seconds", func(p *ProcessConfig) { p.LaunchTimeout = 30 }},
+		{"is_dotenv_disabled", func(p *ProcessConfig) { p.DisableDotEnv = true }},
+		{"color", func(p *ProcessConfig) { p.Color = "cyan" }},
+		{"disable_stderr_color", func(p *ProcessConfig) { p.DisableStderrColor = true }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			updated := jsonRoundTrip(t, base())
+			tt.modify(updated)
+			if base().Compare(updated) {
+				t.Errorf("Compare() = true for a changed %s, want false", tt.name)
+			}
+		})
+	}
+}
