@@ -1,0 +1,72 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/f1bonacc1/process-compose/src/command"
+	"github.com/f1bonacc1/process-compose/src/types"
+)
+
+func slowDependencyWithDependent() (dependency, dependent types.ProcessConfig) {
+	shell := command.DefaultShellConfig()
+	dependency = types.ProcessConfig{
+		Name:         "dependency",
+		ReplicaName:  "dependency",
+		Executable:   shell.ShellCommand,
+		Args:         []string{shell.ShellArgument, getSleepCommand(3) + " && echo ready && " + getSleepCommand(100)},
+		ReadyLogLine: "ready",
+	}
+	dependent = types.ProcessConfig{
+		Name:        "dependent",
+		ReplicaName: "dependent",
+		Executable:  shell.ShellCommand,
+		Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+		DependsOn: types.DependsOnConfig{
+			"dependency": {Condition: types.ProcessConditionLogReady},
+		},
+	}
+	return dependency, dependent
+}
+
+func TestRestartKeepsDependentWaitingForRestartedDependency(t *testing.T) {
+	dependency, dependent := slowDependencyWithDependent()
+	runner := runProject(t, dependency, dependent)
+	waitForStartTime(t, runner, dependency.Name, 5*time.Second)
+	expectWaitingOnDependency(t, runner, dependent.Name, 200*time.Millisecond)
+
+	if err := runner.RestartProcess(dependency.Name); err != nil {
+		t.Fatalf("RestartProcess() error = %v", err)
+	}
+
+	started := waitForStartTime(t, runner, dependent.Name, 15*time.Second)
+	state, err := runner.GetProcessState(dependency.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.ProcessReadyTime == nil || started.Before(*state.ProcessReadyTime) {
+		t.Errorf("dependent started at %v, want it to wait until %v", started, state.ProcessReadyTime)
+	}
+}
+
+func TestStopDuringDependencyRestartSkipsWaitingDependent(t *testing.T) {
+	dependency, dependent := slowDependencyWithDependent()
+	dependency.RestartPolicy.BackoffSeconds = 2
+	runner := runProject(t, dependency, dependent)
+	waitForStartTime(t, runner, dependency.Name, 5*time.Second)
+	expectWaitingOnDependency(t, runner, dependent.Name, 200*time.Millisecond)
+
+	restarted := make(chan error, 1)
+	go func() { restarted <- runner.RestartProcess(dependency.Name) }()
+	if !waitForProcessDeregistered(runner, dependency.Name, 5*time.Second) {
+		t.Fatal("dependency was not shut down by the restart")
+	}
+	if err := runner.StopProcess(dependency.Name); err != nil {
+		t.Fatalf("StopProcess() error = %v", err)
+	}
+	if err := <-restarted; err != nil {
+		t.Fatalf("RestartProcess() error = %v", err)
+	}
+
+	waitForProcessState(t, runner, dependent.Name, types.ProcessStateSkipped, 5*time.Second)
+}

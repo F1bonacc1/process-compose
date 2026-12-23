@@ -1204,6 +1204,7 @@ func (p *ProjectRunner) doRestart(name string, opts restartOpts) error {
 		// Mark before shutting down: the exit is a consequence of this
 		// restart, and onProcessEnd must not read it as the process ending.
 		proc.markRestarting()
+		defer p.pendingReplacements.announce(name)()
 		err := proc.shutDownNoRestart()
 		if err != nil {
 			log.Err(err).Msgf("failed to stop process %s", name)
