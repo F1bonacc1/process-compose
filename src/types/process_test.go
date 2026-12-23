@@ -2,9 +2,11 @@ package types
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/health"
 	"gopkg.in/yaml.v3"
 )
@@ -800,6 +802,79 @@ func TestCompareDetectsStartSettings(t *testing.T) {
 			tt.modify(updated)
 			if base().Compare(updated) {
 				t.Errorf("Compare() = true for a changed %s, want false", tt.name)
+			}
+		})
+	}
+}
+
+func TestAssignProcessExecutableAndArgs(t *testing.T) {
+	shell := &command.ShellConfig{
+		ShellCommand:     "bash",
+		ShellArgument:    "-c",
+		ElevatedShellCmd: "sudo",
+		ElevatedShellArg: "-S",
+	}
+	tests := []struct {
+		name           string
+		proc           ProcessConfig
+		elevatedArg    string
+		wantExecutable string
+		wantArgs       []string
+	}{
+		{
+			name:           "command",
+			proc:           ProcessConfig{Command: "app --serve"},
+			wantExecutable: "bash",
+			wantArgs:       []string{"-c", "app --serve"},
+		},
+		{
+			name:           "elevated command",
+			proc:           ProcessConfig{Command: "app --serve", IsElevated: true},
+			elevatedArg:    "-S",
+			wantExecutable: "bash",
+			wantArgs:       []string{"-c", "sudo -S app --serve"},
+		},
+		{
+			name:           "elevated command without argument",
+			proc:           ProcessConfig{Command: "app --serve", IsElevated: true},
+			wantExecutable: "bash",
+			wantArgs:       []string{"-c", "sudo app --serve"},
+		},
+		{
+			name:           "entrypoint",
+			proc:           ProcessConfig{Entrypoint: []string{"app", "--serve"}},
+			wantExecutable: "app",
+			wantArgs:       []string{"--serve"},
+		},
+		{
+			name:           "elevated entrypoint",
+			proc:           ProcessConfig{Entrypoint: []string{"app", "--serve"}, IsElevated: true},
+			elevatedArg:    "-S",
+			wantExecutable: "sudo",
+			wantArgs:       []string{"-S", "app", "--serve"},
+		},
+		{
+			// An empty argument would be taken for the program to run.
+			name:           "elevated entrypoint without argument",
+			proc:           ProcessConfig{Entrypoint: []string{"app", "--serve"}, IsElevated: true},
+			wantExecutable: "sudo",
+			wantArgs:       []string{"app", "--serve"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proc := tt.proc
+			entrypoint := slices.Clone(proc.Entrypoint)
+			// The loader assigns once, and an update assigns again.
+			for _, pass := range []string{"first", "second"} {
+				proc.AssignProcessExecutableAndArgs(shell, tt.elevatedArg)
+				if proc.Executable != tt.wantExecutable || !slices.Equal(proc.Args, tt.wantArgs) {
+					t.Errorf("%s pass: got %q %q, want %q %q",
+						pass, proc.Executable, proc.Args, tt.wantExecutable, tt.wantArgs)
+				}
+				if !slices.Equal(proc.Entrypoint, entrypoint) {
+					t.Errorf("%s pass: Entrypoint = %q, want it unchanged %q", pass, proc.Entrypoint, entrypoint)
+				}
 			}
 		})
 	}

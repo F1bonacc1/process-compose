@@ -1544,7 +1544,7 @@ func (p *ProjectRunner) scaleUpProcess(proc types.ProcessConfig, toAdd, scale, o
 			log.Err(err).Msgf("failed to render template for %s, field %s", proc.Name, tpl.GetErrorField())
 			return
 		}
-		procFromConf.AssignProcessExecutableAndArgs(p.project.ShellConfig, p.project.GetElevatedShellArg())
+		p.assignExecutableAndArgs(&procFromConf)
 		p.addProcessAndRun(procFromConf)
 	}
 }
@@ -1920,6 +1920,12 @@ func (p *ProjectRunner) retriggerCompletionCheck() {
 	}
 }
 
+// assignExecutableAndArgs sets what proc runs, using the shell and TUI settings
+// of this server.
+func (p *ProjectRunner) assignExecutableAndArgs(proc *types.ProcessConfig) {
+	proc.AssignProcessExecutableAndArgs(p.project.ShellConfig, p.project.GetElevatedShellArg())
+}
+
 func (p *ProjectRunner) UpdateProject(project *types.Project) (map[string]string, error) {
 	defer p.beginUpdate()()
 	// Re-apply the load-time admission policies (e.g. --namespace) and the
@@ -1933,6 +1939,9 @@ func (p *ProjectRunner) UpdateProject(project *types.Project) (map[string]string
 	delProcs := make(map[string]types.ProcessConfig)
 	updatedProcs := make(map[string]types.ProcessConfig)
 	for name, newProc := range project.Processes {
+		// The elevated command depends on whether this server runs with the TUI,
+		// which the client that loaded the project doesn't know.
+		p.assignExecutableAndArgs(&newProc)
 		if currentProc, ok := p.project.Processes[name]; ok {
 			equal := currentProc.Compare(&newProc)
 			if equal {
@@ -2009,7 +2018,7 @@ func (p *ProjectRunner) UpdateProcess(updated *types.ProcessConfig) error {
 	isScaleChanged := false
 	validateProbes(updated.LivenessProbe)
 	validateProbes(updated.ReadinessProbe)
-	updated.AssignProcessExecutableAndArgs(p.project.ShellConfig, p.project.ShellConfig.ElevatedShellArg)
+	p.assignExecutableAndArgs(updated)
 	if currentProc, ok := p.project.Processes[updated.ReplicaName]; ok {
 		equal := currentProc.Compare(updated)
 		if equal {

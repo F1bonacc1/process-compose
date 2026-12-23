@@ -241,7 +241,19 @@ func isEmptyContainer(v any) bool {
 		return false
 	}
 }
+
+// AssignProcessExecutableAndArgs sets the Executable and Args to run from the
+// command or the entrypoint. It leaves both of those as configured, so it can be
+// called again on the same config, as an update does.
 func (p *ProcessConfig) AssignProcessExecutableAndArgs(shellConf *command.ShellConfig, elevatedShellArg string) {
+	var elevated []string
+	if p.IsElevated {
+		elevated = append(elevated, shellConf.ElevatedShellCmd)
+		// sudo would take an empty argument for the program to run.
+		if elevatedShellArg != "" {
+			elevated = append(elevated, elevatedShellArg)
+		}
+	}
 	if p.Command != "" || len(p.Entrypoint) == 0 {
 		if len(p.Entrypoint) > 0 {
 			message := fmt.Sprintf("'command' and 'entrypoint' are set! Using command (process: %s)", p.Name)
@@ -254,17 +266,11 @@ func (p *ProcessConfig) AssignProcessExecutableAndArgs(shellConf *command.ShellC
 		if len(p.Command) == 0 {
 			return
 		}
-		if p.IsElevated {
-			p.Args = []string{shellConf.ShellArgument, fmt.Sprintf("%s %s %s", shellConf.ElevatedShellCmd, elevatedShellArg, p.Command)}
-		} else {
-			p.Args = []string{shellConf.ShellArgument, p.Command}
-		}
+		p.Args = []string{shellConf.ShellArgument, strings.Join(append(elevated, p.Command), " ")}
 	} else {
-		if p.IsElevated {
-			p.Entrypoint = append([]string{shellConf.ElevatedShellCmd, elevatedShellArg}, p.Entrypoint...)
-		}
-		p.Executable = p.Entrypoint[0]
-		p.Args = p.Entrypoint[1:]
+		cmdline := slices.Concat(elevated, p.Entrypoint)
+		p.Executable = cmdline[0]
+		p.Args = cmdline[1:]
 	}
 }
 

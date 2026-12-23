@@ -65,7 +65,11 @@ func Load(opts *LoaderOptions) (*types.Project, error) {
 	// check to fire on entries the loader itself inserted on the prior pass.
 	mergedProject.FileNames = fileNames
 	mergedProject.EnvFileNames = opts.EnvFileNames
-	mergedProject.IsTuiDisabled = opts.isTuiDisabled || mergedProject.IsTuiDisabled
+	// The MCP server takes over stdin and stdout when it uses stdio, which leaves
+	// no terminal for the TUI. It is settled here because the elevated command
+	// depends on it.
+	mergedProject.IsTuiDisabled = opts.isTuiDisabled || mergedProject.IsTuiDisabled ||
+		mergedProject.MCPServer.IsStdio()
 	mergedProject.IsOrderedShutdown = opts.isOrderedShutdown || mergedProject.IsOrderedShutdown
 	// If DryRun is set to validate the config, then force IsStrict to true:
 	mergedProject.IsStrict = opts.DryRun || mergedProject.IsStrict
