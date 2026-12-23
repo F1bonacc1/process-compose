@@ -118,14 +118,6 @@ func (p *ProcessConfig) HasReadinessSignal() bool {
 	return p.ReadinessProbe != nil || p.ReadyLogLine != ""
 }
 
-// CanBecomeHealthy reports whether the process can satisfy a process_healthy
-// dependency. That takes a readiness probe: a liveness probe never marks the
-// process ready. A liveness probe next to a ready_log_line is accepted too,
-// since the line then marks the process ready.
-func (p *ProcessConfig) CanBecomeHealthy() bool {
-	return p.ReadinessProbe != nil || (p.LivenessProbe != nil && p.ReadyLogLine != "")
-}
-
 // isExitCodeSuccess reports whether a process exit code should be treated as a
 // successful exit. Code 0 is always successful; any code listed in successCodes
 // is additionally treated as success. This is how `success_exit_codes` lets

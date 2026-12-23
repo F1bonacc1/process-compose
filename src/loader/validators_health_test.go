@@ -7,7 +7,7 @@ import (
 	"github.com/f1bonacc1/process-compose/src/types"
 )
 
-// A liveness probe alone never releases a process_healthy dependent (#567).
+// Only a readiness probe can release a process_healthy dependent (#567).
 func Test_validateHealthDependencyHasHealthCheck(t *testing.T) {
 	probe := &health.Probe{Exec: &health.ExecProbe{Command: "true"}}
 	tests := []struct {
@@ -19,7 +19,7 @@ func Test_validateHealthDependencyHasHealthCheck(t *testing.T) {
 		{name: "no probes (strict)", isStrict: true, wantErr: true},
 		{name: "liveness only (strict)", dep: types.ProcessConfig{LivenessProbe: probe}, isStrict: true, wantErr: true},
 		{name: "liveness only (non-strict)", dep: types.ProcessConfig{LivenessProbe: probe}},
-		{name: "liveness and ready log line (strict)", dep: types.ProcessConfig{LivenessProbe: probe, ReadyLogLine: "ready"}, isStrict: true},
+		{name: "liveness and ready log line (strict)", dep: types.ProcessConfig{LivenessProbe: probe, ReadyLogLine: "ready"}, isStrict: true, wantErr: true},
 		{name: "ready log line only (strict)", dep: types.ProcessConfig{ReadyLogLine: "ready"}, isStrict: true, wantErr: true},
 		{name: "readiness only (strict)", dep: types.ProcessConfig{ReadinessProbe: probe}, isStrict: true},
 		{name: "liveness and readiness (strict)", dep: types.ProcessConfig{LivenessProbe: probe, ReadinessProbe: probe}, isStrict: true},
