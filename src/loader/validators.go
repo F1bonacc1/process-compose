@@ -128,8 +128,8 @@ func validateHealthDependencyHasHealthCheck(p *types.Project) error {
 				log.Error().Msg(errStr)
 				continue
 			}
-			if dep.Condition == types.ProcessConditionHealthy && depProc.ReadinessProbe == nil && depProc.LivenessProbe == nil {
-				errStr := fmt.Sprintf("health dependency defined in '%s' but no health check exists in '%s'", procName, depName)
+			if dep.Condition == types.ProcessConditionHealthy && depProc.ReadinessProbe == nil {
+				errStr := fmt.Sprintf("health dependency defined in '%s' but no readiness probe exists in '%s'", procName, depName)
 				if p.IsStrict {
 					return errors.New(errStr)
 				}

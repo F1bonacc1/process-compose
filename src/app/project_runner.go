@@ -478,8 +478,8 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 						process.ReplicaName, k, exitCode)
 				}
 			case types.ProcessConditionHealthy:
-				if proc.procConf.ReadinessProbe == nil && proc.procConf.LivenessProbe == nil {
-					return fmt.Errorf("health dependency defined in '%s' but no health check exists in '%s'", process.ReplicaName, k)
+				if proc.procConf.ReadinessProbe == nil {
+					return fmt.Errorf("health dependency defined in '%s' but no readiness probe exists in '%s'", process.ReplicaName, k)
 				}
 				log.Info().Msgf("%s is waiting for %s to be healthy", process.ReplicaName, k)
 				switch proc.waitUntilReady(abort) {

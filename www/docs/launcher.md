@@ -174,7 +174,7 @@ There are 5 condition types that can be used in process dependencies:
 
 * `process_completed` - is the type for waiting until a process has been completed (any exit code)
 * `process_completed_successfully` - is the type for waiting until a process has been completed successfully (exit code 0)
-* `process_healthy` - is the type for waiting until a process is healthy
+* `process_healthy` - is the type for waiting until a process is healthy. This requires the definition of a [`readiness_probe`](health.md#readiness-probe) in the dependency process; a `liveness_probe` alone is not enough.
 * `process_started` - is the type for waiting until a process has started (default)
 * `process_log_ready` - is the type for waiting until a process has printed a predefined log line. This requires the definition of `ready_log_line` in the dependent process.
 
