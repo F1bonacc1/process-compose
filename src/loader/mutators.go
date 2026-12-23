@@ -45,6 +45,14 @@ func setDefaultShell(p *types.Project) {
 	log.Info().Msgf("Global shell command: %s %s", p.ShellConfig.ShellCommand, p.ShellConfig.ShellArgument)
 }
 
+// setDefaultLogLength runs on the merged project: a default set on each file
+// would override the log_length of the files merged before it.
+func setDefaultLogLength(p *types.Project) {
+	if p.LogLength == 0 {
+		p.LogLength = defaultLogLength
+	}
+}
+
 func assignDefaultProcessValues(p *types.Project) {
 	if p.Processes == nil {
 		p.Processes = make(map[string]types.ProcessConfig)

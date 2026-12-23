@@ -77,6 +77,7 @@ func Load(opts *LoaderOptions) (*types.Project, error) {
 
 	apply(mergedProject,
 		setDefaultShell,
+		setDefaultLogLength,
 		assignDefaultProcessValues,
 		cloneReplicas,
 		copyWorkingDirToProbes,
@@ -181,9 +182,7 @@ func loadProjectFromFile(inputFile string, opts *LoaderOptions) (*types.Project,
 	}
 	temp = strings.ReplaceAll(temp, envEscaped, "$")
 
-	project := &types.Project{
-		LogLength: defaultLogLength,
-	}
+	project := &types.Project{}
 	err = yaml.Unmarshal([]byte(temp), project)
 	if err != nil {
 		if opts.IsInternalLoader {
