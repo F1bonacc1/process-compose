@@ -385,3 +385,48 @@ processes:
 		t.Errorf("db lost its ready_log_line or readiness probe: line=%q probe=%v", db.ReadyLogLine, db.ReadinessProbe)
 	}
 }
+
+// A file that doesn't set log_length must not reset the value of the files
+// merged before it to the default.
+func TestLoad_LogLengthWithMultipleFiles(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"plain.yaml":    "processes:\n  a:\n    command: echo a\n",
+		"length.yaml":   "log_length: 300\nprocesses:\n  b:\n    command: echo b\n",
+		"override.yaml": "log_length: 500\n",
+		"extends.yaml":  "extends: length.yaml\nprocesses:\n  c:\n    command: echo c\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name  string
+		files []string
+		want  int
+	}{
+		{name: "not set", files: []string{"plain.yaml"}, want: defaultLogLength},
+		{name: "not set in any file", files: []string{"plain.yaml", "plain.yaml"}, want: defaultLogLength},
+		{name: "set in the base file only", files: []string{"length.yaml", "plain.yaml"}, want: 300},
+		{name: "set in the override file only", files: []string{"plain.yaml", "length.yaml"}, want: 300},
+		{name: "set in both files", files: []string{"length.yaml", "override.yaml"}, want: 500},
+		{name: "set in the extended file only", files: []string{"extends.yaml"}, want: 300},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := &LoaderOptions{IsInternalLoader: true}
+			for _, f := range tt.files {
+				opts.FileNames = append(opts.FileNames, filepath.Join(dir, f))
+			}
+			project, err := Load(opts)
+			if err != nil {
+				t.Fatalf("failed to load project: %v", err)
+			}
+			if project.LogLength != tt.want {
+				t.Errorf("LogLength = %d, want %d", project.LogLength, tt.want)
+			}
+		})
+	}
+}
