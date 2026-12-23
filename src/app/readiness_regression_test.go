@@ -185,6 +185,54 @@ func TestLateHealthyDependentWaitsThroughTransientNotReady(t *testing.T) {
 	expectExitCode(t, runner, parent, 0)
 }
 
+// A liveness probe never reports readiness, so a process_healthy dependent of a
+// process that has only a liveness probe must be skipped, not left Pending (#567).
+func TestHealthyDependentOfLivenessOnlyProcessIsSkipped(t *testing.T) {
+	shell := command.DefaultShellConfig()
+	const (
+		parent = "parent"
+		child  = "child"
+	)
+	runner, err := NewProjectRunner(&ProjectOpts{
+		project: &types.Project{
+			ShellConfig: shell,
+			Processes: map[string]types.ProcessConfig{
+				parent: {
+					Name:        parent,
+					ReplicaName: parent,
+					Executable:  shell.ShellCommand,
+					Args:        []string{shell.ShellArgument, getSleepCommand(120.0)},
+					LivenessProbe: &health.Probe{
+						Exec:             &health.ExecProbe{Command: "exit 0"},
+						PeriodSeconds:    1,
+						TimeoutSeconds:   1,
+						SuccessThreshold: 1,
+						FailureThreshold: 3,
+					},
+				},
+				child: {
+					Name:        child,
+					ReplicaName: child,
+					Executable:  shell.ShellCommand,
+					Args:        []string{shell.ShellArgument, getSleepCommand(120.0)},
+					DependsOn: map[string]types.ProcessDependency{
+						parent: {Condition: types.ProcessConditionHealthy},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() { _ = runner.Run() }()
+	t.Cleanup(func() { _ = runner.ShutDownProject() })
+
+	waitForProcessState(t, runner, child, types.ProcessStateSkipped, 10*time.Second)
+	waitForProcessState(t, runner, parent, types.ProcessStateRunning, 10*time.Second)
+}
+
 func waitForProcessHealth(t *testing.T, runner *ProjectRunner, name, want string, timeout time.Duration) {
 	t.Helper()
 	got := "unknown"
