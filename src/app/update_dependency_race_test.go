@@ -1,11 +1,17 @@
 package app
 
 import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/loader"
 	"github.com/f1bonacc1/process-compose/src/types"
 )
 
@@ -231,6 +237,235 @@ func TestUpdateToDisabledDependencySkipsWaitingDependent(t *testing.T) {
 	waitForProcessState(t, runner, dependent.Name, types.ProcessStateSkipped, 5*time.Second)
 }
 
+func TestUpdateProjectStartsProcessesOnceTheirDependenciesAreReady(t *testing.T) {
+	const chainLength = 10
+	shell := command.DefaultShellConfig()
+	unrelated := map[string]types.ProcessConfig{
+		"unrelated": {
+			Name:        "unrelated",
+			ReplicaName: "unrelated",
+			Executable:  shell.ShellCommand,
+			Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		initial map[string]types.ProcessConfig
+	}{
+		{name: "changed processes", initial: processChain(chainLength, 100)},
+		{name: "new processes", initial: unrelated},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := runProject(t, slices.Collect(maps.Values(tc.initial))...)
+			for name := range tc.initial {
+				waitForProcessState(t, runner, name, types.ProcessStateRunning, 10*time.Second)
+			}
+
+			if _, err := runner.UpdateProject(&types.Project{ShellConfig: shell, Processes: processChain(chainLength, 200)}); err != nil {
+				t.Fatalf("UpdateProject() error = %v", err)
+			}
+
+			var dependencyReady time.Time
+			for i := range chainLength {
+				waitForProcessHealth(t, runner, chainLink(i), types.ProcessHealthReady, 10*time.Second)
+				state, err := runner.GetProcessState(chainLink(i))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if waitForStartTime(t, runner, chainLink(i), 5*time.Second).Before(dependencyReady) {
+					t.Errorf("%s started before %s was ready", chainLink(i), chainLink(i-1))
+				}
+				dependencyReady = *state.ProcessReadyTime
+			}
+		})
+	}
+}
+
+func chainLink(position int) string {
+	return fmt.Sprintf("link-%d", position)
+}
+
+func processChain(length int, sleepSeconds float64) map[string]types.ProcessConfig {
+	shell := command.DefaultShellConfig()
+	chain := make(map[string]types.ProcessConfig, length)
+	for i := range length {
+		link := types.ProcessConfig{
+			Name:         chainLink(i),
+			ReplicaName:  chainLink(i),
+			Executable:   shell.ShellCommand,
+			Args:         []string{shell.ShellArgument, "echo ready && " + getSleepCommand(sleepSeconds)},
+			ReadyLogLine: "ready",
+		}
+		if i > 0 {
+			link.DependsOn = types.DependsOnConfig{
+				chainLink(i - 1): {Condition: types.ProcessConditionLogReady},
+			}
+		}
+		chain[link.Name] = link
+	}
+	return chain
+}
+
+func TestUpdateProjectStartsAddedDependentOnceChangedDependencyIsReady(t *testing.T) {
+	shell := command.DefaultShellConfig()
+	dependency := func(script string) types.ProcessConfig {
+		return types.ProcessConfig{
+			Name:         "dependency",
+			ReplicaName:  "dependency",
+			Executable:   shell.ShellCommand,
+			Args:         []string{shell.ShellArgument, script},
+			ReadyLogLine: "ready",
+			DependsOn:    types.DependsOnConfig{"slow-to-stop": {Condition: types.ProcessConditionStarted}},
+		}
+	}
+	dependent := types.ProcessConfig{
+		Name:        "dependent",
+		ReplicaName: "dependent",
+		Executable:  shell.ShellCommand,
+		Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+		DependsOn:   types.DependsOnConfig{"dependency": {Condition: types.ProcessConditionLogReady}},
+	}
+	runner := runProject(t, slowToStopProcess(100), dependency("echo ready && "+getSleepCommand(100)))
+	waitForProcessHealth(t, runner, "dependency", types.ProcessHealthReady, 5*time.Second)
+
+	if _, err := runner.UpdateProject(&types.Project{
+		ShellConfig: shell,
+		Processes: map[string]types.ProcessConfig{
+			"slow-to-stop": slowToStopProcess(200),
+			"dependency":   dependency(getSleepCommand(1) + " && echo ready && " + getSleepCommand(100)),
+			"dependent":    dependent,
+		},
+	}); err != nil {
+		t.Fatalf("UpdateProject() error = %v", err)
+	}
+
+	started := waitForStartTime(t, runner, "dependent", 10*time.Second)
+	state, err := runner.GetProcessState("dependency")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.ProcessReadyTime == nil || started.Before(*state.ProcessReadyTime) {
+		t.Errorf("dependent started at %v, want it to wait until %v", started, state.ProcessReadyTime)
+	}
+}
+
+func TestUpdateProjectStartsAddedDependentOnceEnabledDependencyIsReady(t *testing.T) {
+	shell := command.DefaultShellConfig()
+	dependency := types.ProcessConfig{
+		Name:         "dependency",
+		ReplicaName:  "dependency",
+		Executable:   shell.ShellCommand,
+		Args:         []string{shell.ShellArgument, getSleepCommand(1) + " && echo ready && " + getSleepCommand(100)},
+		ReadyLogLine: "ready",
+	}
+	disabledDependency := dependency
+	disabledDependency.Disabled = true
+	dependent := types.ProcessConfig{
+		Name:        "dependent",
+		ReplicaName: "dependent",
+		Executable:  shell.ShellCommand,
+		Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+		DependsOn:   types.DependsOnConfig{"dependency": {Condition: types.ProcessConditionLogReady}},
+	}
+	runner := runProject(t, slowToStopProcess(100), disabledDependency)
+
+	if _, err := runner.UpdateProject(&types.Project{
+		ShellConfig: shell,
+		Processes: map[string]types.ProcessConfig{
+			"slow-to-stop": slowToStopProcess(200),
+			"dependency":   dependency,
+			"dependent":    dependent,
+		},
+	}); err != nil {
+		t.Fatalf("UpdateProject() error = %v", err)
+	}
+
+	started := waitForStartTime(t, runner, "dependent", 10*time.Second)
+	waitForProcessHealth(t, runner, "dependency", types.ProcessHealthReady, 10*time.Second)
+	state, err := runner.GetProcessState("dependency")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Before(*state.ProcessReadyTime) {
+		t.Errorf("dependent started at %v, want it to wait until %v", started, state.ProcessReadyTime)
+	}
+}
+
+func TestUpdateProjectAddsProcessesWithoutWaitingForChangedOnesToStop(t *testing.T) {
+	shell := command.DefaultShellConfig()
+	runner := runProject(t, slowToStopProcess(100))
+	waitForStartTime(t, runner, "slow-to-stop", 5*time.Second)
+
+	updated := map[string]types.ProcessConfig{"slow-to-stop": slowToStopProcess(200)}
+	for i := range 10 {
+		name := fmt.Sprintf("added-%d", i)
+		updated[name] = types.ProcessConfig{
+			Name:        name,
+			ReplicaName: name,
+			Executable:  shell.ShellCommand,
+			Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+		}
+	}
+	if _, err := runner.UpdateProject(&types.Project{ShellConfig: shell, Processes: updated}); err != nil {
+		t.Fatalf("UpdateProject() error = %v", err)
+	}
+
+	replaced := waitForStartTime(t, runner, "slow-to-stop", 5*time.Second)
+	for name := range updated {
+		if started := waitForStartTime(t, runner, name, 5*time.Second); started.After(replaced) {
+			t.Errorf("%s started at %v, after the slow process was replaced at %v", name, started, replaced)
+		}
+	}
+}
+
+func TestUpdateProjectStartsAddedReplicaOnce(t *testing.T) {
+	dir := t.TempDir()
+	loadWithReplicas := func(replicas int) *types.Project {
+		file := filepath.Join(dir, "process-compose.yaml")
+		content := fmt.Sprintf(`processes:
+  api:
+    replicas: %d
+    command: >-
+      echo x >> %s && %s
+`, replicas, filepath.Join(dir, "started-{{.PC_REPLICA_NUM}}"), getSleepCommand(100))
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		project, err := loader.Load(&loader.LoaderOptions{FileNames: []string{file}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return project
+	}
+	runner := runProject(t, slices.Collect(maps.Values(loadWithReplicas(2).Processes))...)
+
+	if _, err := runner.UpdateProject(loadWithReplicas(3)); err != nil {
+		t.Fatalf("UpdateProject() error = %v", err)
+	}
+
+	addedReplica := filepath.Join(dir, "started-2")
+	if !waitForLines(addedReplica, 1, 5*time.Second) {
+		t.Fatalf("added replica started %d times, want 1", countLines(t, addedReplica))
+	}
+	time.Sleep(500 * time.Millisecond)
+	if starts := countLines(t, addedReplica); starts != 1 {
+		t.Errorf("added replica started %d times, want 1", starts)
+	}
+}
+
+func slowToStopProcess(sleepSeconds float64) types.ProcessConfig {
+	shell := command.DefaultShellConfig()
+	return types.ProcessConfig{
+		Name:           "slow-to-stop",
+		ReplicaName:    "slow-to-stop",
+		Executable:     shell.ShellCommand,
+		Args:           []string{shell.ShellArgument, getSleepCommand(sleepSeconds)},
+		ShutDownParams: types.ShutDownParams{ShutDownCommand: getSleepCommand(100), ShutDownTimeout: 1},
+	}
+}
+
 func runProject(t *testing.T, configs ...types.ProcessConfig) *ProjectRunner {
 	t.Helper()
 	processes := make(map[string]types.ProcessConfig, len(configs))
@@ -246,7 +481,9 @@ func runProject(t *testing.T, configs ...types.ProcessConfig) *ProjectRunner {
 	go func() { _ = runner.Run() }()
 	t.Cleanup(func() { _ = runner.ShutDownProject() })
 	for _, config := range configs {
-		waitForProcessLaunched(t, runner, config.ReplicaName, 5*time.Second)
+		if !config.Disabled {
+			waitForProcessLaunched(t, runner, config.ReplicaName, 5*time.Second)
+		}
 	}
 	return runner
 }

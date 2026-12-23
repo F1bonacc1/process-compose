@@ -2007,14 +2007,17 @@ func (p *ProjectRunner) UpdateProject(project *types.Project) (map[string]string
 		}
 		status[name] = types.ProcessUpdateRemoved
 	}
+	settle := p.pendingReplacements.announceAll(newProcs, updatedProcs)
 	//Add new processes
 	for name, proc := range newProcs {
 		p.addProcessAndRun(proc)
+		settle[name]()
 		status[name] = types.ProcessUpdateAdded
 	}
 	//Update processes
 	for name, proc := range updatedProcs {
 		err := p.UpdateProcess(&proc)
+		settle[name]()
 		if err != nil {
 			log.Err(err).Msgf("Failed to update process %s", name)
 			errs = append(errs, err)

@@ -1,6 +1,10 @@
 package app
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/f1bonacc1/process-compose/src/types"
+)
 
 type pendingReplacement struct {
 	announcements int
@@ -25,6 +29,16 @@ func (r *pendingReplacements) announce(name string) (settle func()) {
 	}
 	pending.announcements++
 	return sync.OnceFunc(func() { r.settle(name, pending) })
+}
+
+func (r *pendingReplacements) announceAll(processGroups ...map[string]types.ProcessConfig) (settle map[string]func()) {
+	settle = make(map[string]func())
+	for _, processes := range processGroups {
+		for name := range processes {
+			settle[name] = r.announce(name)
+		}
+	}
+	return settle
 }
 
 func (r *pendingReplacements) settle(name string, pending *pendingReplacement) {
