@@ -107,6 +107,8 @@ func TestHttpProbe_getUrl(t *testing.T) {
 	}
 	tUrl, _ := url.Parse("http://google.com/isAlive")
 	tsUrl, _ := url.Parse("https://google.com:443/isAlive")
+	v6Url, _ := url.Parse("http://[::1]:8080/isAlive")
+	v6NoPortUrl, _ := url.Parse("http://[::1]/isAlive")
 	tests := []struct {
 		name    string
 		fields  fields
@@ -133,6 +135,39 @@ func TestHttpProbe_getUrl(t *testing.T) {
 				Port:   "443",
 			},
 			want:    tsUrl,
+			wantErr: false,
+		},
+		{
+			name: "IPv6 Host - With Port",
+			fields: fields{
+				Host:   "::1",
+				Path:   "/isAlive",
+				Scheme: "http",
+				Port:   "8080",
+			},
+			want:    v6Url,
+			wantErr: false,
+		},
+		{
+			name: "IPv6 Host - No Port",
+			fields: fields{
+				Host:   "::1",
+				Path:   "/isAlive",
+				Scheme: "http",
+				Port:   "0",
+			},
+			want:    v6NoPortUrl,
+			wantErr: false,
+		},
+		{
+			name: "Bracketed IPv6 Host - With Port",
+			fields: fields{
+				Host:   "[::1]",
+				Path:   "/isAlive",
+				Scheme: "http",
+				Port:   "8080",
+			},
+			want:    v6Url,
 			wantErr: false,
 		},
 	}

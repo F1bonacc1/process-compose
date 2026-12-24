@@ -3,6 +3,7 @@ package health
 import (
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -56,12 +57,16 @@ func (p *Probe) Clone() *Probe {
 }
 
 func (h *HttpProbe) getUrl() (*url.URL, error) {
+	host := h.Host
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		host = "[" + host + "]"
+	}
 	urlStr := ""
 	if h.NumPort != 0 {
-		urlStr = fmt.Sprintf("%s://%s:%d%s", h.Scheme, h.Host, h.NumPort, h.Path)
+		urlStr = fmt.Sprintf("%s://%s:%d%s", h.Scheme, host, h.NumPort, h.Path)
 	}
 	if h.NumPort == 0 {
-		urlStr = fmt.Sprintf("%s://%s%s", h.Scheme, h.Host, h.Path)
+		urlStr = fmt.Sprintf("%s://%s%s", h.Scheme, host, h.Path)
 	}
 	return url.Parse(urlStr)
 }
