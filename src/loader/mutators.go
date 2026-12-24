@@ -288,10 +288,12 @@ func disableProcsInEnv(p *types.Project) {
 	}
 	disabledProcs := make(map[string]bool)
 	for name := range strings.SplitSeq(procsToDisable, ",") {
-		disabledProcs[name] = true
+		disabledProcs[strings.TrimSpace(name)] = true
 	}
 	for name, proc := range p.Processes {
-		if _, found := disabledProcs[name]; found {
+		// The replicas of a scaled process are listed by their replica names
+		// (proc-0, proc-1), so check the configured name as well.
+		if disabledProcs[name] || disabledProcs[proc.Name] {
 			proc.Disabled = true
 		}
 		p.Processes[name] = proc
