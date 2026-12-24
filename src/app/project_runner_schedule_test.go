@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,5 +210,43 @@ func TestUpdateProjectRemovesRunningScheduledProcess(t *testing.T) {
 	sched := runner.processScheduler.Load()
 	if sched.IsScheduled(proc.Name) || runner.getRunningProcess(proc.Name) != nil {
 		t.Fatal("deleted task still running or scheduled")
+	}
+}
+
+func TestScaleScheduledProcessIsRejected(t *testing.T) {
+	runner, keeper := newScheduledUpdateRunner(t)
+	proc := types.ProcessConfig{
+		Name: "scheduled", ReplicaName: "scheduled", Replicas: 1, Command: "echo scheduled",
+		Schedule: &types.ScheduleConfig{Interval: "1h"},
+	}
+	original, err := json.Marshal(proc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proc.OriginalConfig = string(original)
+	updateScheduledProject(t, runner, keeper, &proc)
+	before, err := runner.GetProcessState("scheduled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNextRun := *before.NextRunTime
+
+	if err := runner.ScaleProcess("scheduled", 2); err == nil {
+		t.Error("scaling a scheduled process to 2 succeeded, want an error")
+	}
+	// Nothing to scale, e.g. after a config reload.
+	if err := runner.ScaleProcess("scheduled", 1); err != nil {
+		t.Errorf("scaling a scheduled process to its current count: %v", err)
+	}
+
+	if got := runner.processScheduler.Load().GetScheduledProcesses(); !slices.Equal(got, []string{"scheduled"}) {
+		t.Fatalf("scheduled processes = %v, want [scheduled]", got)
+	}
+	state, err := runner.GetProcessState("scheduled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != types.ProcessStateScheduled || state.NextRunTime == nil || !state.NextRunTime.Equal(wantNextRun) {
+		t.Fatalf("status=%s next_run_time=%v, want Scheduled at %v", state.Status, state.NextRunTime, wantNextRun)
 	}
 }
