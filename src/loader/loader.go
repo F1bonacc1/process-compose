@@ -174,17 +174,22 @@ func loadProjectFromFile(inputFile string, opts *LoaderOptions) (*types.Project,
 		return os.Getenv(name)
 	}
 
-	const envEscaped = "##PC_ENV_ESCAPED##"
-	// replace escaped $$ env vars in yaml
-	temp := strings.ReplaceAll(string(yamlFile), "$$", envEscaped)
-	temp, err = envsubst.Eval(temp, expanderFn)
-	if err != nil {
-		if opts.IsInternalLoader {
-			return nil, err
+	temp := string(yamlFile)
+	// Shell syntax that envsubst can't parse, such as ${arr[@]}, must not fail
+	// a file that opted out of the expansion.
+	if !isEnvExpansionDisabled(yamlFile) {
+		const envEscaped = "##PC_ENV_ESCAPED##"
+		// replace escaped $$ env vars in yaml
+		temp = strings.ReplaceAll(temp, "$$", envEscaped)
+		temp, err = envsubst.Eval(temp, expanderFn)
+		if err != nil {
+			if opts.IsInternalLoader {
+				return nil, err
+			}
+			log.Fatal().Err(err).Msgf("Failed to parse %s, environment substitution errored.", inputFile)
 		}
-		log.Fatal().Err(err).Msgf("Failed to parse %s, environment substitution errored.", inputFile)
+		temp = strings.ReplaceAll(temp, envEscaped, "$")
 	}
-	temp = strings.ReplaceAll(temp, envEscaped, "$")
 
 	project := &types.Project{}
 	err = yaml.Unmarshal([]byte(temp), project)
@@ -207,6 +212,15 @@ func loadProjectFromFile(inputFile string, opts *LoaderOptions) (*types.Project,
 
 	log.Info().Msgf("Loaded project from %s", inputFile)
 	return project, nil
+}
+
+// isEnvExpansionDisabled reads disable_env_expansion from the file as written,
+// before any expansion.
+func isEnvExpansionDisabled(yamlFile []byte) bool {
+	var project struct {
+		DisableEnvExpansion bool `yaml:"disable_env_expansion"`
+	}
+	return yaml.Unmarshal(yamlFile, &project) == nil && project.DisableEnvExpansion
 }
 
 func findFiles(names []string, pwd string) []string {
