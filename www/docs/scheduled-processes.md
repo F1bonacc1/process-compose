@@ -135,7 +135,7 @@ processes:
 
 Scheduled processes are designed to be singleton tasks triggered by time. Therefore, **scaling is not supported** for scheduled processes.
 - **Configuration**: Setting `replicas` greater than 1 for a scheduled process will result in a validation error (or a warning in non-strict mode).
-- **Runtime**: The "Scale" dialog in the TUI is disabled for scheduled processes.
+- **Runtime**: Scaling a scheduled process returns an error, whether it is requested from the TUI, the CLI, the REST API or the MCP server. The "Scale" dialog in the TUI is also disabled for scheduled processes.
 
 ### Manual Schedule Control (Enabling/Disabling)
 

@@ -1500,6 +1500,11 @@ func (p *ProjectRunner) ScaleProcess(name string, scale int) error {
 	if processConfig, ok := p.project.Processes[name]; ok {
 		origScale := p.getCurrentReplicaCount(processConfig.Name)
 		scaleDelta := scale - origScale
+		if scaleDelta != 0 && processConfig.Schedule.IsScheduled() {
+			err := fmt.Errorf("scheduled process %s cannot be scaled", name)
+			log.Err(err).Msg("scale failed")
+			return err
+		}
 		if scaleDelta < 0 {
 			log.Info().Msgf("scaling down %s by %d", name, -scaleDelta)
 			p.scaleDownProcess(processConfig.Name, scale)
