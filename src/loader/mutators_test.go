@@ -2,8 +2,10 @@ package loader
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -757,6 +759,57 @@ func Test_convertEnvToDisabled(t *testing.T) {
 				if p.Disabled != tt.wantDisabled {
 					t.Errorf("Expected process disabled to be %t", tt.wantDisabled)
 				}
+			}
+		})
+	}
+}
+
+// The names in PC_DISABLED_PROCESSES are the ones from the config file, so a
+// scaled process is disabled by its own name, and a single replica by its
+// replica name.
+func TestLoad_DisabledProcessesEnvWithReplicas(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "process-compose.yaml")
+	yaml := `
+processes:
+  worker:
+    command: "echo worker"
+    replicas: 2
+  api:
+    command: "echo api"
+    replicas: 2
+  web:
+    command: "echo web"
+`
+	if err := os.WriteFile(file, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		env  string
+		want []string
+	}{
+		{env: "worker", want: []string{"worker-0", "worker-1"}},
+		{env: "api-1", want: []string{"api-1"}},
+		{env: "web, worker", want: []string{"web", "worker-0", "worker-1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.env, func(t *testing.T) {
+			t.Setenv(config.EnvVarDisabledProcs, tt.env)
+			project, err := Load(&LoaderOptions{
+				FileNames:        []string{file},
+				IsInternalLoader: true,
+			})
+			if err != nil {
+				t.Fatalf("load failed: %v", err)
+			}
+			var got []string
+			for name, proc := range project.Processes {
+				if proc.Disabled {
+					got = append(got, name)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("disabled processes = %v, want %v", got, tt.want)
 			}
 		})
 	}
