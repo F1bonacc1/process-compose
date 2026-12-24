@@ -393,6 +393,64 @@ func TestUpdateProjectStartsAddedDependentOnceEnabledDependencyIsReady(t *testin
 	}
 }
 
+func TestUpdateProjectStartsDependentsOnceBothReplacedDependenciesAreReady(t *testing.T) {
+	shell := command.DefaultShellConfig()
+	logReady := func(name, script string) types.ProcessConfig {
+		return types.ProcessConfig{
+			Name:         name,
+			ReplicaName:  name,
+			Executable:   shell.ShellCommand,
+			Args:         []string{shell.ShellArgument, script},
+			ReadyLogLine: "ready",
+		}
+	}
+	initial := []types.ProcessConfig{
+		logReady("ready", "echo ready && "+getSleepCommand(100)),
+		logReady("unready", getSleepCommand(100)),
+	}
+	updated := map[string]types.ProcessConfig{
+		"ready":   logReady("ready", getSleepCommand(2)+" && echo ready && "+getSleepCommand(200)),
+		"unready": logReady("unready", "echo ready && "+getSleepCommand(200)),
+	}
+	dependents := make([]string, 8)
+	for i := range dependents {
+		name := fmt.Sprintf("dependent-%d", i)
+		dependent := types.ProcessConfig{
+			Name:        name,
+			ReplicaName: name,
+			Executable:  shell.ShellCommand,
+			Args:        []string{shell.ShellArgument, getSleepCommand(100)},
+			DependsOn: types.DependsOnConfig{
+				"ready":   {Condition: types.ProcessConditionLogReady},
+				"unready": {Condition: types.ProcessConditionLogReady},
+			},
+		}
+		dependents[i] = name
+		initial = append(initial, dependent)
+		updated[name] = dependent
+	}
+	runner := runProject(t, initial...)
+	waitForProcessHealth(t, runner, "ready", types.ProcessHealthReady, 10*time.Second)
+	for _, name := range dependents {
+		expectWaitingOnDependency(t, runner, name, 50*time.Millisecond)
+	}
+
+	if _, err := runner.UpdateProject(&types.Project{ShellConfig: shell, Processes: updated}); err != nil {
+		t.Fatalf("UpdateProject() error = %v", err)
+	}
+
+	waitForProcessHealth(t, runner, "ready", types.ProcessHealthReady, 10*time.Second)
+	state, err := runner.GetProcessState("ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dependents {
+		if started := waitForStartTime(t, runner, name, 10*time.Second); started.Before(*state.ProcessReadyTime) {
+			t.Errorf("%s started before its replaced dependency was ready", name)
+		}
+	}
+}
+
 func TestUpdateProjectAddsProcessesWithoutWaitingForChangedOnesToStop(t *testing.T) {
 	shell := command.DefaultShellConfig()
 	runner := runProject(t, slowToStopProcess(100))

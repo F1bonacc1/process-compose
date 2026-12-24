@@ -355,6 +355,7 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) error {
 	}
 	p.runningProcesses[process.getName()] = process
 	p.runProcMutex.Unlock()
+	p.forgetDoneProcess(process.getName())
 
 	go func(proc *Process) {
 		defer proc.onTerminated()
@@ -461,9 +462,14 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	// wait below instead of leaving this goroutine parked on a dependency that
 	// may only resolve minutes later (or never).
 	abort := waiter.procRunCtx.Done()
-	for k := range process.DependsOn {
-		if err := p.waitForDependency(waiter, k, abort); err != nil {
-			return err
+	satisfied := make(map[string]*Process, len(process.DependsOn))
+	for !p.areStillCurrent(satisfied, process.DependsOn) {
+		for k := range process.DependsOn {
+			dependency, err := p.waitForDependency(waiter, k, abort)
+			if err != nil {
+				return err
+			}
+			satisfied[k] = dependency
 		}
 	}
 	// A stop that arrived while the last dependency was already satisfied must
@@ -476,7 +482,20 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	return nil
 }
 
-func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-chan struct{}) error {
+func (p *ProjectRunner) areStillCurrent(satisfied map[string]*Process, dependencies types.DependsOnConfig) bool {
+	for name := range dependencies {
+		dependency, isSatisfied := satisfied[name]
+		_, isPending := p.pendingReplacements.whenSettled(name)
+		current := p.getDoneOrRunningProcess(name)
+		isReplaced := current != nil && current != dependency
+		if !isSatisfied || isPending || isReplaced {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-chan struct{}) (*Process, error) {
 	var dependency *Process
 	var err error
 	for {
@@ -484,7 +503,7 @@ func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-
 			dependency = current
 			err = waitForDependencyInstance(waiter, name, dependency, abort)
 			if errors.Is(err, errWaitAborted) {
-				return err
+				return nil, err
 			}
 		}
 		if settled, isPending := p.pendingReplacements.whenSettled(name); isPending {
@@ -492,7 +511,7 @@ func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-
 			case <-settled:
 				continue
 			case <-abort:
-				return errWaitAborted
+				return nil, errWaitAborted
 			}
 		}
 		replacement := p.getDoneOrRunningProcess(name)
@@ -502,7 +521,7 @@ func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-
 		if dependency == nil {
 			log.Error().Msgf("Error: process %s depends on %s, but it isn't running or completed", waiter.getName(), name)
 		}
-		return err
+		return dependency, err
 	}
 }
 
@@ -789,6 +808,12 @@ func (p *ProjectRunner) addDoneProcess(process *Process) {
 	p.doneProcMutex.Lock()
 	p.doneProcesses[name] = process
 	p.doneProcMutex.Unlock()
+}
+
+func (p *ProjectRunner) forgetDoneProcess(name string) {
+	p.doneProcMutex.Lock()
+	defer p.doneProcMutex.Unlock()
+	delete(p.doneProcesses, name)
 }
 
 func (p *ProjectRunner) getRunningProcess(name string) *Process {
