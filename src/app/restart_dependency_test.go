@@ -30,22 +30,45 @@ func slowDependencyWithDependent() (dependency, dependent types.ProcessConfig) {
 }
 
 func TestRestartKeepsDependentWaitingForRestartedDependency(t *testing.T) {
-	dependency, dependent := slowDependencyWithDependent()
-	runner := runProject(t, dependency, dependent)
-	waitForStartTime(t, runner, dependency.Name, 5*time.Second)
-	expectWaitingOnDependency(t, runner, dependent.Name, 200*time.Millisecond)
-
-	if err := runner.RestartProcess(dependency.Name); err != nil {
-		t.Fatalf("RestartProcess() error = %v", err)
+	const restartedNamespace = "restarted"
+	tests := []struct {
+		name    string
+		restart func(runner *ProjectRunner, dependency string) error
+	}{
+		{
+			name: "process restart",
+			restart: func(runner *ProjectRunner, dependency string) error {
+				return runner.RestartProcess(dependency)
+			},
+		},
+		{
+			name: "namespace restart",
+			restart: func(runner *ProjectRunner, _ string) error {
+				return runner.RestartNamespace(restartedNamespace)
+			},
+		},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dependency, dependent := slowDependencyWithDependent()
+			dependency.Namespace = []string{restartedNamespace}
+			runner := runProject(t, dependency, dependent)
+			waitForStartTime(t, runner, dependency.Name, 5*time.Second)
+			expectWaitingOnDependency(t, runner, dependent.Name, 200*time.Millisecond)
 
-	started := waitForStartTime(t, runner, dependent.Name, 15*time.Second)
-	state, err := runner.GetProcessState(dependency.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.ProcessReadyTime == nil || started.Before(*state.ProcessReadyTime) {
-		t.Errorf("dependent started at %v, want it to wait until %v", started, state.ProcessReadyTime)
+			if err := tc.restart(runner, dependency.Name); err != nil {
+				t.Fatalf("restart error = %v", err)
+			}
+
+			started := waitForStartTime(t, runner, dependent.Name, 15*time.Second)
+			state, err := runner.GetProcessState(dependency.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state.ProcessReadyTime == nil || started.Before(*state.ProcessReadyTime) {
+				t.Errorf("dependent started at %v, want it to wait until %v", started, state.ProcessReadyTime)
+			}
+		})
 	}
 }
 

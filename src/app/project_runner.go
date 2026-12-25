@@ -1114,6 +1114,7 @@ func (p *ProjectRunner) RestartNamespace(namespace string) error {
 	stopErrs := []error{}
 	for _, name := range names {
 		if p.getRunningProcess(name) != nil {
+			defer p.pendingReplacements.announce(name)()
 			if err := p.StopProcess(name); err != nil {
 				stopErrs = append(stopErrs, err)
 			}
