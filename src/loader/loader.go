@@ -183,6 +183,9 @@ func loadProjectFromFile(inputFile string, opts *LoaderOptions) (*types.Project,
 		temp = strings.ReplaceAll(temp, "$$", envEscaped)
 		temp, err = envsubst.Eval(temp, expanderFn)
 		if err != nil {
+			if yamlErr := yaml.Unmarshal(yamlFile, &yaml.Node{}); yamlErr != nil {
+				err = fmt.Errorf("%w (the file is also not valid YAML: %w)", err, yamlErr)
+			}
 			if opts.IsInternalLoader {
 				return nil, err
 			}

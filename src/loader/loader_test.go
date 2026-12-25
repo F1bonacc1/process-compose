@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -462,5 +463,25 @@ func TestLoad_DisableEnvExpansionWithShellSyntax(t *testing.T) {
 
 	if _, err = load(t, "disable_env_expansion: false"); err == nil {
 		t.Error("expected the unsupported syntax to fail the load when the expansion is enabled")
+	}
+}
+
+// With a YAML error the flag can't be read, so the expansion fails first. The
+// message must still name the YAML error.
+func TestLoad_DisableEnvExpansionWithYamlError(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "process-compose.yaml")
+	content := "disable_env_expansion: true\nprocesses:\n  list:\n    command: 'echo ${hosts[@]}\n"
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(&LoaderOptions{
+		FileNames:        []string{file},
+		IsInternalLoader: true,
+	})
+	if err == nil {
+		t.Fatal("expected the load to fail")
+	}
+	if !strings.Contains(err.Error(), "not valid YAML: yaml:") {
+		t.Errorf("error does not name the YAML error: %v", err)
 	}
 }
