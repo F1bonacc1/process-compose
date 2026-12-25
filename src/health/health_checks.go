@@ -138,12 +138,31 @@ func (p *Prober) getHttpChecker() (health.ICheckable, error) {
 			config.Headers.Set(k, v)
 		}
 	}
+	if host := config.Headers.Get("Host"); host != "" {
+		config.Client = &http.Client{Transport: &hostTransport{host: host, addr: url.Host}}
+	}
 
 	checker, err := checkers.NewHTTP(config)
 	if err != nil {
 		return nil, err
 	}
 	return checker, nil
+}
+
+// hostTransport sends the configured Host header. net/http ignores a Host set in
+// the headers of a request and only reads Request.Host.
+type hostTransport struct {
+	host string
+	addr string
+}
+
+func (t *hostTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	// A redirect to another address keeps the host of that address.
+	if req.URL.Host == t.addr {
+		req = req.Clone(req.Context())
+		req.Host = t.host
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 func (p *Prober) getExecChecker() (health.ICheckable, error) {
