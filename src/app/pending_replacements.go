@@ -11,6 +11,9 @@ type pendingReplacement struct {
 	settled       chan struct{}
 }
 
+// pendingReplacements tracks the processes that are about to be replaced.
+// Announce a name before its old instance is shut down, and settle it only
+// after the new one is registered or it's clear there won't be one.
 type pendingReplacements struct {
 	mutex  sync.Mutex
 	byName map[string]*pendingReplacement
