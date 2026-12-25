@@ -367,10 +367,12 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) error {
 				if !proc.isDone() {
 					proc.onProcessEnd(types.ProcessStateTerminating)
 				}
+				p.addDoneProcess(proc)
 			} else {
 				log.Error().Msgf("Error: %s", waitErr.Error())
 				log.Error().Msgf("Error: process %s won't run", proc.getName())
 				proc.wontRun()
+				p.addDoneProcess(proc)
 				p.onProcessSkipped(proc.procConf)
 			}
 		} else {
@@ -536,6 +538,10 @@ func waitForDependencyInstance(waiter *Process, name string, dependency *Process
 		exitCode, res := dependency.waitForCompletionOrAbort(abort)
 		if res == waitAborted {
 			return errWaitAborted
+		}
+		if !dependency.hasStarted() {
+			return fmt.Errorf("process %s depended on %s to complete successfully, but it never started",
+				waiter.getName(), name)
 		}
 		if !dependency.procConf.IsExitCodeSuccess(exitCode) {
 			return fmt.Errorf("process %s depended on %s to complete successfully, but it exited with status %d",

@@ -94,30 +94,31 @@ func TestStopDuringDependencyRestartSkipsWaitingDependent(t *testing.T) {
 	waitForProcessState(t, runner, dependent.Name, types.ProcessStateSkipped, 5*time.Second)
 }
 
-func TestRestartSkipsDependentWhoseDependencySucceededOnlyInAnEarlierRun(t *testing.T) {
+func processAfterSuccessOf(name, script string, dependencies ...string) types.ProcessConfig {
 	shell := command.DefaultShellConfig()
-	proc := func(name, script string, dependencies ...string) types.ProcessConfig {
-		config := types.ProcessConfig{
-			Name:        name,
-			ReplicaName: name,
-			Executable:  shell.ShellCommand,
-			Args:        []string{shell.ShellArgument, script},
-			DependsOn:   types.DependsOnConfig{},
-		}
-		for _, dependency := range dependencies {
-			config.DependsOn[dependency] = types.ProcessDependency{Condition: types.ProcessConditionCompletedSuccessfully}
-		}
-		return config
+	config := types.ProcessConfig{
+		Name:        name,
+		ReplicaName: name,
+		Executable:  shell.ShellCommand,
+		Args:        []string{shell.ShellArgument, script},
+		DependsOn:   types.DependsOnConfig{},
 	}
+	for _, dependency := range dependencies {
+		config.DependsOn[dependency] = types.ProcessDependency{Condition: types.ProcessConditionCompletedSuccessfully}
+	}
+	return config
+}
+
+func TestRestartSkipsDependentWhoseDependencySucceededOnlyInAnEarlierRun(t *testing.T) {
 	runner := runProject(t,
-		proc("keep-alive", getSleepCommand(100)),
-		proc("root", getSleepCommand(1)),
-		proc("dependency", "exit 0", "root"),
-		proc("dependent", "exit 0", "dependency"),
+		processAfterSuccessOf("keep-alive", getSleepCommand(100)),
+		processAfterSuccessOf("root", getSleepCommand(1)),
+		processAfterSuccessOf("dependency", "exit 0", "root"),
+		processAfterSuccessOf("dependent", "exit 0", "dependency"),
 	)
 	waitForProcessState(t, runner, "dependent", types.ProcessStateCompleted, 10*time.Second)
 
-	failingRoot := proc("root", getSleepCommand(1)+" && exit 1")
+	failingRoot := processAfterSuccessOf("root", getSleepCommand(1)+" && exit 1")
 	if err := runner.UpdateProcess(&failingRoot); err != nil {
 		t.Fatalf("UpdateProcess() error = %v", err)
 	}
@@ -127,4 +128,95 @@ func TestRestartSkipsDependentWhoseDependencySucceededOnlyInAnEarlierRun(t *test
 
 	waitForProcessState(t, runner, "dependency", types.ProcessStateSkipped, 10*time.Second)
 	waitForProcessState(t, runner, "dependent", types.ProcessStateSkipped, 5*time.Second)
+}
+
+func TestDependentStartedAfterLatestDependencyRunNeverStarted(t *testing.T) {
+	skipDependency := func(t *testing.T, runner *ProjectRunner) {
+		t.Helper()
+		failingRoot := processAfterSuccessOf("root", "exit 1")
+		if err := runner.UpdateProcess(&failingRoot); err != nil {
+			t.Fatalf("UpdateProcess() error = %v", err)
+		}
+		if err := runner.StartProcess("dependency"); err != nil {
+			t.Fatalf("StartProcess() error = %v", err)
+		}
+		waitForProcessState(t, runner, "dependency", types.ProcessStateSkipped, 5*time.Second)
+	}
+	stopWaitingDependency := func(t *testing.T, runner *ProjectRunner) {
+		t.Helper()
+		slowRoot := processAfterSuccessOf("root", getSleepCommand(100))
+		if err := runner.UpdateProcess(&slowRoot); err != nil {
+			t.Fatalf("UpdateProcess() error = %v", err)
+		}
+		if err := runner.StartProcess("dependency"); err != nil {
+			t.Fatalf("StartProcess() error = %v", err)
+		}
+		expectWaitingOnDependency(t, runner, "dependency", 200*time.Millisecond)
+		if err := runner.StopProcess("dependency"); err != nil {
+			t.Fatalf("StopProcess() error = %v", err)
+		}
+	}
+	tests := []struct {
+		name          string
+		earlierRun    string
+		endLatestRun  func(t *testing.T, runner *ProjectRunner)
+		condition     types.ProcessCondition
+		wantDependent string
+	}{
+		{
+			name:          "skipped after a failed run",
+			earlierRun:    "exit 1",
+			endLatestRun:  skipDependency,
+			condition:     types.ProcessConditionCompletedSuccessfully,
+			wantDependent: types.ProcessStateSkipped,
+		},
+		{
+			name:          "skipped after a successful run",
+			earlierRun:    "exit 0",
+			endLatestRun:  skipDependency,
+			condition:     types.ProcessConditionCompletedSuccessfully,
+			wantDependent: types.ProcessStateSkipped,
+		},
+		{
+			name:          "stopped while waiting after a failed run",
+			earlierRun:    "exit 1",
+			endLatestRun:  stopWaitingDependency,
+			condition:     types.ProcessConditionCompletedSuccessfully,
+			wantDependent: types.ProcessStateSkipped,
+		},
+		{
+			name:          "skipped with a process_started dependent",
+			earlierRun:    "exit 0",
+			endLatestRun:  skipDependency,
+			condition:     types.ProcessConditionStarted,
+			wantDependent: types.ProcessStateRunning,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dependent := processAfterSuccessOf("dependent", getSleepCommand(100))
+			dependent.Disabled = true
+			dependent.DependsOn["dependency"] = types.ProcessDependency{Condition: tc.condition}
+			runner := runProject(t,
+				processAfterSuccessOf("keep-alive", getSleepCommand(100)),
+				processAfterSuccessOf("root", getSleepCommand(1)),
+				processAfterSuccessOf("dependency", tc.earlierRun, "root"),
+				dependent,
+			)
+			waitForStartTime(t, runner, "dependency", 5*time.Second)
+			if !waitForProcessDeregistered(runner, "dependency", 5*time.Second) {
+				t.Fatal("dependency did not finish its earlier run")
+			}
+
+			tc.endLatestRun(t, runner)
+			if !waitForProcessDeregistered(runner, "dependency", 5*time.Second) {
+				t.Fatal("dependency did not finish its latest run")
+			}
+			if err := runner.StartProcess(dependent.Name); err != nil {
+				t.Fatalf("StartProcess() error = %v", err)
+			}
+
+			waitForProcessState(t, runner, dependent.Name, tc.wantDependent, 5*time.Second)
+		})
+	}
 }
