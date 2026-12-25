@@ -247,3 +247,46 @@ func Test_validateProject(t *testing.T) {
 		})
 	}
 }
+
+func Test_validateNoCircularDependencies(t *testing.T) {
+	dependsOn := func(names ...string) types.ProcessConfig {
+		deps := types.DependsOnConfig{}
+		for _, name := range names {
+			deps[name] = types.ProcessDependency{Condition: types.ProcessConditionStarted}
+		}
+		return types.ProcessConfig{DependsOn: deps}
+	}
+	tests := []struct {
+		name    string
+		procs   types.Processes
+		wantErr bool
+	}{
+		{
+			name:  "shared dependency",
+			procs: types.Processes{"a": dependsOn("c"), "b": dependsOn("c"), "c": dependsOn()},
+		},
+		{
+			// reported as undefined by validateDependencyIsEnabled
+			name:  "shared undefined dependency",
+			procs: types.Processes{"a": dependsOn("missing"), "b": dependsOn("missing")},
+		},
+		{
+			name:    "cycle",
+			procs:   types.Processes{"a": dependsOn("b"), "b": dependsOn("c"), "c": dependsOn("a")},
+			wantErr: true,
+		},
+		{
+			name:    "cycle next to an undefined dependency",
+			procs:   types.Processes{"a": dependsOn("missing", "b"), "b": dependsOn("missing", "a")},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateNoCircularDependencies(&types.Project{Processes: tt.procs})
+			if (err != nil) != tt.wantErr {
+				t.Errorf("validateNoCircularDependencies() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
