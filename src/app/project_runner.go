@@ -85,6 +85,7 @@ type ProjectRunner struct {
 	withRecursiveMetrics bool
 	procCompleteChannel  chan int
 	updatesInFlight      atomic.Int32
+	pendingReplacements  pendingReplacements
 	processTree          *ProcessTree
 	noWatch              bool
 	processScheduler     atomic.Pointer[scheduler.Scheduler]
@@ -354,6 +355,7 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) error {
 	}
 	p.runningProcesses[process.getName()] = process
 	p.runProcMutex.Unlock()
+	p.forgetDoneProcess(process.getName())
 
 	go func(proc *Process) {
 		defer proc.onTerminated()
@@ -365,10 +367,12 @@ func (p *ProjectRunner) runProcess(config *types.ProcessConfig) error {
 				if !proc.isDone() {
 					proc.onProcessEnd(types.ProcessStateTerminating)
 				}
+				p.addDoneProcess(proc)
 			} else {
 				log.Error().Msgf("Error: %s", waitErr.Error())
 				log.Error().Msgf("Error: process %s won't run", proc.getName())
 				proc.wontRun()
+				p.addDoneProcess(proc)
 				p.onProcessSkipped(proc.procConf)
 			}
 		} else {
@@ -460,50 +464,15 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	// wait below instead of leaving this goroutine parked on a dependency that
 	// may only resolve minutes later (or never).
 	abort := waiter.procRunCtx.Done()
-	for k := range process.DependsOn {
-		if proc := p.getDoneOrRunningProcess(k); proc != nil {
-			switch process.DependsOn[k].Condition {
-			case types.ProcessConditionCompleted:
-				if _, res := proc.waitForCompletionOrAbort(abort); res == waitAborted {
-					return errWaitAborted
-				}
-			case types.ProcessConditionCompletedSuccessfully:
-				log.Info().Msgf("%s is waiting for %s to complete successfully", process.ReplicaName, k)
-				exitCode, res := proc.waitForCompletionOrAbort(abort)
-				if res == waitAborted {
-					return errWaitAborted
-				}
-				if !proc.procConf.IsExitCodeSuccess(exitCode) {
-					return fmt.Errorf("process %s depended on %s to complete successfully, but it exited with status %d",
-						process.ReplicaName, k, exitCode)
-				}
-			case types.ProcessConditionHealthy:
-				if proc.procConf.ReadinessProbe == nil {
-					return fmt.Errorf("health dependency defined in '%s' but no readiness probe exists in '%s'", process.ReplicaName, k)
-				}
-				log.Info().Msgf("%s is waiting for %s to be healthy", process.ReplicaName, k)
-				switch proc.waitUntilReady(abort) {
-				case waitAborted:
-					return errWaitAborted
-				case waitFailed:
-					return fmt.Errorf("process %s depended on %s to become ready, but it was terminated", process.ReplicaName, k)
-				}
-			case types.ProcessConditionLogReady:
-				log.Info().Msgf("%s is waiting for %s log line %s", process.ReplicaName, k, proc.procConf.ReadyLogLine)
-				switch proc.waitUntilLogReady(abort) {
-				case waitAborted:
-					return errWaitAborted
-				case waitFailed:
-					return fmt.Errorf("process %s depended on %s to become ready, but it was terminated", process.ReplicaName, k)
-				}
-			case types.ProcessConditionStarted:
-				log.Info().Msgf("%s is waiting for %s to start", process.ReplicaName, k)
-				proc.waitForStarted(abort)
+	satisfied := make(map[string]*Process, len(process.DependsOn))
+	for !p.areStillCurrent(satisfied, process.DependsOn) {
+		for k := range process.DependsOn {
+			dependency, err := p.waitForDependency(waiter, k, abort)
+			if err != nil {
+				return err
 			}
-		} else {
-			log.Error().Msgf("Error: process %s depends on %s, but it isn't running or completed", process.ReplicaName, k)
+			satisfied[k] = dependency
 		}
-
 	}
 	// A stop that arrived while the last dependency was already satisfied must
 	// still keep the process from starting.
@@ -511,6 +480,95 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	case <-abort:
 		return errWaitAborted
 	default:
+	}
+	return nil
+}
+
+func (p *ProjectRunner) areStillCurrent(satisfied map[string]*Process, dependencies types.DependsOnConfig) bool {
+	for name := range dependencies {
+		dependency, isSatisfied := satisfied[name]
+		_, isPending := p.pendingReplacements.whenSettled(name)
+		current := p.getDoneOrRunningProcess(name)
+		isReplaced := current != nil && current != dependency
+		if !isSatisfied || isPending || isReplaced {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *ProjectRunner) waitForDependency(waiter *Process, name string, abort <-chan struct{}) (*Process, error) {
+	var dependency *Process
+	var err error
+	for {
+		if current := p.getDoneOrRunningProcess(name); current != nil {
+			dependency = current
+			err = waitForDependencyInstance(waiter, name, dependency, abort)
+			if errors.Is(err, errWaitAborted) {
+				return nil, err
+			}
+		}
+		if settled, isPending := p.pendingReplacements.whenSettled(name); isPending {
+			select {
+			case <-settled:
+				continue
+			case <-abort:
+				return nil, errWaitAborted
+			}
+		}
+		replacement := p.getDoneOrRunningProcess(name)
+		if replacement != nil && replacement != dependency {
+			continue
+		}
+		if dependency == nil {
+			log.Error().Msgf("Error: process %s depends on %s, but it isn't running or completed", waiter.getName(), name)
+		}
+		return dependency, err
+	}
+}
+
+func waitForDependencyInstance(waiter *Process, name string, dependency *Process, abort <-chan struct{}) error {
+	switch waiter.procConf.DependsOn[name].Condition {
+	case types.ProcessConditionCompleted:
+		if _, res := dependency.waitForCompletionOrAbort(abort); res == waitAborted {
+			return errWaitAborted
+		}
+	case types.ProcessConditionCompletedSuccessfully:
+		log.Info().Msgf("%s is waiting for %s to complete successfully", waiter.getName(), name)
+		exitCode, res := dependency.waitForCompletionOrAbort(abort)
+		if res == waitAborted {
+			return errWaitAborted
+		}
+		if !dependency.hasStarted() {
+			return fmt.Errorf("process %s depended on %s to complete successfully, but it never started",
+				waiter.getName(), name)
+		}
+		if !dependency.procConf.IsExitCodeSuccess(exitCode) {
+			return fmt.Errorf("process %s depended on %s to complete successfully, but it exited with status %d",
+				waiter.getName(), name, exitCode)
+		}
+	case types.ProcessConditionHealthy:
+		if dependency.procConf.ReadinessProbe == nil {
+			return fmt.Errorf("health dependency defined in '%s' but no readiness probe exists in '%s'", waiter.getName(), name)
+		}
+		log.Info().Msgf("%s is waiting for %s to be healthy", waiter.getName(), name)
+		switch dependency.waitUntilReady(abort) {
+		case waitAborted:
+			return errWaitAborted
+		case waitFailed:
+			return fmt.Errorf("process %s depended on %s to become ready, but it was terminated", waiter.getName(), name)
+		}
+	case types.ProcessConditionLogReady:
+		log.Info().Msgf("%s is waiting for %s log line %s", waiter.getName(), name, dependency.procConf.ReadyLogLine)
+		switch dependency.waitUntilLogReady(abort) {
+		case waitAborted:
+			return errWaitAborted
+		case waitFailed:
+			return fmt.Errorf("process %s depended on %s to become ready, but it was terminated", waiter.getName(), name)
+		}
+	case types.ProcessConditionStarted:
+		log.Info().Msgf("%s is waiting for %s to start", waiter.getName(), name)
+		dependency.waitForStarted(abort)
 	}
 	return nil
 }
@@ -756,6 +814,12 @@ func (p *ProjectRunner) addDoneProcess(process *Process) {
 	p.doneProcMutex.Lock()
 	p.doneProcesses[name] = process
 	p.doneProcMutex.Unlock()
+}
+
+func (p *ProjectRunner) forgetDoneProcess(name string) {
+	p.doneProcMutex.Lock()
+	defer p.doneProcMutex.Unlock()
+	delete(p.doneProcesses, name)
 }
 
 func (p *ProjectRunner) getRunningProcess(name string) *Process {
@@ -1056,6 +1120,7 @@ func (p *ProjectRunner) RestartNamespace(namespace string) error {
 	stopErrs := []error{}
 	for _, name := range names {
 		if p.getRunningProcess(name) != nil {
+			defer p.pendingReplacements.announce(name)()
 			if err := p.StopProcess(name); err != nil {
 				stopErrs = append(stopErrs, err)
 			}
@@ -1171,6 +1236,7 @@ func (p *ProjectRunner) doRestart(name string, opts restartOpts) error {
 		// Mark before shutting down: the exit is a consequence of this
 		// restart, and onProcessEnd must not read it as the process ending.
 		proc.markRestarting()
+		defer p.pendingReplacements.announce(name)()
 		err := proc.shutDownNoRestart()
 		if err != nil {
 			log.Err(err).Msgf("failed to stop process %s", name)
@@ -1979,14 +2045,17 @@ func (p *ProjectRunner) UpdateProject(project *types.Project) (map[string]string
 		}
 		status[name] = types.ProcessUpdateRemoved
 	}
+	settle := p.pendingReplacements.announceAll(newProcs, updatedProcs)
 	//Add new processes
 	for name, proc := range newProcs {
 		p.addProcessAndRun(proc)
+		settle[name]()
 		status[name] = types.ProcessUpdateAdded
 	}
 	//Update processes
 	for name, proc := range updatedProcs {
 		err := p.UpdateProcess(&proc)
+		settle[name]()
 		if err != nil {
 			log.Err(err).Msgf("Failed to update process %s", name)
 			errs = append(errs, err)
@@ -2040,6 +2109,7 @@ func (p *ProjectRunner) UpdateProcess(updated *types.ProcessConfig) error {
 		return err
 	}
 
+	defer p.pendingReplacements.announce(updated.ReplicaName)()
 	err := p.removeProcess(updated.ReplicaName)
 	if err != nil {
 		log.Err(err).Msgf("Failed to remove process %s", updated.ReplicaName)
