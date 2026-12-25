@@ -688,7 +688,10 @@ func (p *ProjectRunner) GetProcessState(name string) (*types.ProcessState, error
 	} else if !state.IsWatched && state.Status == types.ProcessStateWatching {
 		state.Status = types.ProcessStateCompleted
 	}
-	return state, nil
+	// Without a running process, state is the stored one. Return a copy, made
+	// while statesMutex is still held: the next call updates the stored state.
+	stateCopy := *state
+	return &stateCopy, nil
 }
 
 func (p *ProjectRunner) getProcessStateData(name string, filter filterFn) error {
@@ -1605,14 +1608,15 @@ func (p *ProjectRunner) renameProcess(name string, newName string) {
 	if logs != nil {
 		p.processLogs[newName] = logs
 	}
-	state, err := p.GetProcessState(name)
-	if err == nil {
-		p.statesMutex.Lock()
-		defer p.statesMutex.Unlock()
+	p.statesMutex.Lock()
+	// Move the stored state itself, not a copy: a running process keeps
+	// updating it.
+	if state, ok := p.processStates[name]; ok {
 		delete(p.processStates, name)
 		state.Name = newName
 		p.processStates[newName] = state
 	}
+	p.statesMutex.Unlock()
 	procConf, ok := p.project.Processes[name]
 	if ok {
 		delete(p.project.Processes, name)
