@@ -1182,8 +1182,7 @@ func (p *Process) setUpProbes() {
 			p.onLivenessCheckEnd,
 		)
 		if err != nil {
-			log.Error().Msgf("failed to setup liveness probe for %s - %s", p.getName(), err.Error())
-			p.logBuffer.Write("Error: " + err.Error())
+			p.reportProbeSetupError("liveness", err)
 		}
 	}
 
@@ -1196,10 +1195,14 @@ func (p *Process) setUpProbes() {
 			p.onReadinessCheckEnd,
 		)
 		if err != nil {
-			log.Error().Msgf("failed to setup readiness probe for %s - %s", p.getName(), err.Error())
-			p.logBuffer.Write("Error: " + err.Error())
+			p.reportProbeSetupError("readiness", err)
 		}
 	}
+}
+
+func (p *Process) reportProbeSetupError(probe string, err error) {
+	log.Error().Msgf("failed to setup %s probe for %s - %s", probe, p.getName(), err.Error())
+	p.logBuffer.Write("Error: " + err.Error())
 }
 
 func (p *Process) startProbes() {
@@ -1237,8 +1240,7 @@ func (p *Process) setUpMetrics() {
 		p.shellConfig,
 	)
 	if err != nil {
-		log.Error().Msgf("failed to setup metrics probe for %s - %s", p.getName(), err.Error())
-		p.logBuffer.Write("Error: " + err.Error())
+		p.reportProbeSetupError("metrics", err)
 		return
 	}
 	p.metricsCollector = collector
