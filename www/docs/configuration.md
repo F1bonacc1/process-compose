@@ -362,7 +362,7 @@ processes:
     is_template_disabled: true
 ```
 
-When `is_template_disabled` is set to `true`, the shell command family - `command`, `entrypoint` and `shutdown.command` - is passed as-is without Go template rendering. A process that needs literal braces in the command it starts with usually needs them in the command it is stopped with, so the three share one switch. All other fields (`working_dir`, `log_location`, `description`, `ready_log_line`, `env_file`, `environment`, `log_configuration` and probes) continue to be rendered normally.
+When `is_template_disabled` is set to `true`, the shell command family - `command`, `entrypoint`, `shutdown.command` and `metrics_probe.exec.command` - is passed as-is without Go template rendering. A process that needs literal braces in the command it starts with usually needs them in the others as well, so they share one switch. All other fields (`working_dir`, `log_location`, `description`, `ready_log_line`, `env_file`, `environment`, `log_configuration` and the liveness and readiness probes) continue to be rendered normally.
 
 ### Auto Inserted Variables
 

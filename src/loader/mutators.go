@@ -138,6 +138,11 @@ func copyWorkingDirToProbes(p *types.Project) {
 			proc.ReadinessProbe.Exec.WorkingDir == "" {
 			proc.ReadinessProbe.Exec.WorkingDir = proc.WorkingDir
 		}
+		if proc.MetricsProbe != nil &&
+			proc.MetricsProbe.Exec != nil &&
+			proc.MetricsProbe.Exec.WorkingDir == "" {
+			proc.MetricsProbe.Exec.WorkingDir = proc.WorkingDir
+		}
 		p.Processes[name] = proc
 	}
 }
@@ -220,6 +225,7 @@ func cloneProcess(proc *types.ProcessConfig) *types.ProcessConfig {
 	// happened to visit first.
 	newProc.LivenessProbe = proc.LivenessProbe.Clone()
 	newProc.ReadinessProbe = proc.ReadinessProbe.Clone()
+	newProc.MetricsProbe = proc.MetricsProbe.Clone()
 	newProc.LoggerConfig = proc.LoggerConfig.Clone()
 
 	return &newProc

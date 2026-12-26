@@ -8,6 +8,7 @@ import (
 
 	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/metrics"
 	"gopkg.in/yaml.v3"
 )
 
@@ -877,5 +878,35 @@ func TestAssignProcessExecutableAndArgs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestValidateProcessConfigMetricsProbe(t *testing.T) {
+	for _, probe := range []*metrics.UsageProbe{
+		{},
+		{Exec: &health.ExecProbe{}},
+		{Exec: &health.ExecProbe{Command: "usage"}, Mode: "subtract"},
+	} {
+		if err := (&ProcessConfig{Name: "p", MetricsProbe: probe}).ValidateProcessConfig(); err == nil {
+			t.Errorf("expected an error for an invalid metrics_probe: %+v", probe)
+		}
+	}
+	for _, mode := range []metrics.Mode{"", metrics.ModeAdd, metrics.ModeReplace} {
+		valid := ProcessConfig{Name: "p", MetricsProbe: &metrics.UsageProbe{Exec: &health.ExecProbe{Command: "usage"}, Mode: mode}}
+		if err := valid.ValidateProcessConfig(); err != nil {
+			t.Errorf("mode %q: unexpected error: %v", mode, err)
+		}
+	}
+}
+
+func TestCompareDetectsMetricsProbeChange(t *testing.T) {
+	conf := func(cmd string) *ProcessConfig {
+		return &ProcessConfig{Name: "p", MetricsProbe: &metrics.UsageProbe{Exec: &health.ExecProbe{Command: cmd}}}
+	}
+	if !conf("a").Compare(conf("a")) {
+		t.Error("equal metrics probes compare as different")
+	}
+	if conf("a").Compare(conf("b")) {
+		t.Error("a changed metrics probe was not detected")
 	}
 }

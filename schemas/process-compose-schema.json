@@ -293,6 +293,9 @@
         "readiness_probe": {
           "$ref": "#/$defs/Probe"
         },
+        "metrics_probe": {
+          "$ref": "#/$defs/UsageProbe"
+        },
         "ready_log_line": {
           "type": "string"
         },
@@ -594,6 +597,30 @@
         },
         "send_keys": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "UsageProbe": {
+      "properties": {
+        "exec": {
+          "$ref": "#/$defs/ExecProbe"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "add",
+            "replace"
+          ]
+        },
+        "initial_delay_seconds": {
+          "type": "integer"
+        },
+        "period_seconds": {
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "type": "integer"
         }
       },
       "type": "object"

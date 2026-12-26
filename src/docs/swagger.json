@@ -154,6 +154,37 @@
                 },
                 "type": "object"
             },
+            "metrics.Mode": {
+                "enum": [
+                    "add",
+                    "replace"
+                ],
+                "type": "string",
+                "x-enum-varnames": [
+                    "ModeAdd",
+                    "ModeReplace"
+                ]
+            },
+            "metrics.UsageProbe": {
+                "properties": {
+                    "exec": {
+                        "$ref": "#/components/schemas/health.ExecProbe"
+                    },
+                    "initialDelay": {
+                        "type": "integer"
+                    },
+                    "mode": {
+                        "$ref": "#/components/schemas/metrics.Mode"
+                    },
+                    "periodSeconds": {
+                        "type": "integer"
+                    },
+                    "timeoutSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "time.Duration": {
                 "enum": [
                     -9223372036854776000,
@@ -566,6 +597,9 @@
                     },
                     "mcp": {
                         "$ref": "#/components/schemas/types.MCPProcessConfig"
+                    },
+                    "metricsProbe": {
+                        "$ref": "#/components/schemas/metrics.UsageProbe"
                     },
                     "monitorFor": {
                         "$ref": "#/components/schemas/types.MonitorFor"
