@@ -154,6 +154,17 @@
                 },
                 "type": "object"
             },
+            "metrics.Mode": {
+                "enum": [
+                    "add",
+                    "replace"
+                ],
+                "type": "string",
+                "x-enum-varnames": [
+                    "ModeAdd",
+                    "ModeReplace"
+                ]
+            },
             "metrics.UsageProbe": {
                 "properties": {
                     "exec": {
@@ -161,6 +172,9 @@
                     },
                     "initialDelay": {
                         "type": "integer"
+                    },
+                    "mode": {
+                        "$ref": "#/components/schemas/metrics.Mode"
                     },
                     "periodSeconds": {
                         "type": "integer"

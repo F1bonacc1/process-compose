@@ -876,21 +876,14 @@ func (p *Process) getStartTime() time.Time {
 	return p.startTime
 }
 
-// getResourceUsage returns the usage of the process, plus whatever its metrics
-// probe reports. A value that nothing can report is -1.
+// getResourceUsage returns the usage of the process, combined with whatever its
+// metrics probe reports. A value that nothing can report is -1.
 func (p *Process) getResourceUsage() (int64, float64) {
 	mem, cpu := p.getOwnResourceUsage()
 	if p.metricsCollector == nil {
 		return mem, cpu
 	}
-	extra := p.metricsCollector.Latest()
-	if extra.Mem != nil {
-		mem = max(mem, 0) + *extra.Mem
-	}
-	if extra.CPU != nil {
-		cpu = max(cpu, 0) + *extra.CPU
-	}
-	return mem, cpu
+	return p.metricsCollector.Apply(mem, cpu)
 }
 
 func (p *Process) getOwnResourceUsage() (int64, float64) {
@@ -1218,9 +1211,7 @@ func (p *Process) startProbes() {
 		p.readyProber.Start()
 	}
 
-	if p.metricsCollector != nil {
-		p.metricsCollector.Start()
-	}
+	p.startMetrics()
 }
 
 func (p *Process) stopProbes() {
@@ -1251,6 +1242,18 @@ func (p *Process) setUpMetrics() {
 		return
 	}
 	p.metricsCollector = collector
+}
+
+func (p *Process) startMetrics() {
+	if p.metricsCollector == nil {
+		return
+	}
+	if p.procConf.IsDaemon {
+		// The PID is that of the launcher, which is about to exit.
+		p.metricsCollector.Start()
+		return
+	}
+	p.metricsCollector.Start(fmt.Sprintf("PC_PROC_PID=%d", p.command.Pid()))
 }
 
 func (p *Process) stopMetrics() {

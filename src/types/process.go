@@ -286,8 +286,10 @@ func (p *ProcessConfig) ValidateProcessConfig() error {
 	if p.ShutDownParams.SendKeys != "" && !p.IsInteractive && !p.IsTty {
 		return fmt.Errorf("process '%s': shutdown.send_keys requires is_interactive (or is_tty)", p.Name)
 	}
-	if p.MetricsProbe != nil && (p.MetricsProbe.Exec == nil || p.MetricsProbe.Exec.Command == "") {
-		return fmt.Errorf("process '%s': metrics_probe requires exec.command", p.Name)
+	if p.MetricsProbe != nil {
+		if err := p.MetricsProbe.Validate(); err != nil {
+			return fmt.Errorf("process '%s': %w", p.Name, err)
+		}
 	}
 	if len(p.Extensions) == 0 {
 		return nil // no error

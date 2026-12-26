@@ -1234,6 +1234,17 @@ const docTemplate = `{
                 }
             }
         },
+        "metrics.Mode": {
+            "type": "string",
+            "enum": [
+                "add",
+                "replace"
+            ],
+            "x-enum-varnames": [
+                "ModeAdd",
+                "ModeReplace"
+            ]
+        },
         "metrics.UsageProbe": {
             "type": "object",
             "properties": {
@@ -1242,6 +1253,9 @@ const docTemplate = `{
                 },
                 "initialDelay": {
                     "type": "integer"
+                },
+                "mode": {
+                    "$ref": "#/definitions/metrics.Mode"
                 },
                 "periodSeconds": {
                     "type": "integer"

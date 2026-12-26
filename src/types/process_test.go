@@ -882,14 +882,20 @@ func TestAssignProcessExecutableAndArgs(t *testing.T) {
 }
 
 func TestValidateProcessConfigMetricsProbe(t *testing.T) {
-	for _, probe := range []*metrics.UsageProbe{{}, {Exec: &health.ExecProbe{}}} {
+	for _, probe := range []*metrics.UsageProbe{
+		{},
+		{Exec: &health.ExecProbe{}},
+		{Exec: &health.ExecProbe{Command: "usage"}, Mode: "subtract"},
+	} {
 		if err := (&ProcessConfig{Name: "p", MetricsProbe: probe}).ValidateProcessConfig(); err == nil {
-			t.Errorf("expected an error for a metrics_probe without a command: %+v", probe)
+			t.Errorf("expected an error for an invalid metrics_probe: %+v", probe)
 		}
 	}
-	valid := ProcessConfig{Name: "p", MetricsProbe: &metrics.UsageProbe{Exec: &health.ExecProbe{Command: "usage"}}}
-	if err := valid.ValidateProcessConfig(); err != nil {
-		t.Errorf("unexpected error: %v", err)
+	for _, mode := range []metrics.Mode{"", metrics.ModeAdd, metrics.ModeReplace} {
+		valid := ProcessConfig{Name: "p", MetricsProbe: &metrics.UsageProbe{Exec: &health.ExecProbe{Command: "usage"}, Mode: mode}}
+		if err := valid.ValidateProcessConfig(); err != nil {
+			t.Errorf("mode %q: unexpected error: %v", mode, err)
+		}
 	}
 }
 

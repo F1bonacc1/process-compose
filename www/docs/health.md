@@ -91,6 +91,7 @@ processes:
       exec:
         command: "./compose-metrics.sh"
         working_dir: /tmp # if not specified the process working dir will be used
+      mode: add
       initial_delay_seconds: 0
       period_seconds: 10
       timeout_seconds: 5
@@ -105,7 +106,14 @@ The command must exit with 0 and print a JSON object to its standard output:
 - `mem`: Memory in bytes.
 - `cpu`: CPU in percent of a single core. It may exceed 100.
 
-Either field can be omitted. The reported values are **added** to the usage of the process itself. For a [daemon](launcher.md#background-detached-processes), which has no usage of its own, they are shown as they are. If the command fails, times out or prints something else, only the usage of the process itself is shown until the next successful run. The first of consecutive failures is written to the Process Compose log.
+The `mode` defines what happens with these values:
+
+- `add` (default): They are added to the usage of the process itself. Use it for a command that reports only what is missing, such as the usage of containers.
+- `replace`: They are shown instead of the usage of the process itself. Use it for a command that measures the process as well, for example by reading a cgroup, or by counting shared memory only once.
+
+For a [daemon](launcher.md#background-detached-processes), which has no usage of its own, both modes show the values as they are.
+
+Either field can be omitted, in which case the usage of the process itself is shown for it. The same goes for both if the command fails, times out or prints something else, until the next successful run. The first of consecutive failures is written to the Process Compose log.
 
 The fields that control the timing are:
 
@@ -113,7 +121,7 @@ The fields that control the timing are:
 - `period_seconds`: Number of seconds to wait between runs. Defaults to 10. The minimum value is 1.
 - `timeout_seconds`: Number of seconds after which the command and the processes it started are killed. Defaults to 5. The minimum value is 1.
 
-The command runs in the shell, with the working directory and the environment variables of the process, including `PC_PROC_NAME` and `PC_REPLICA_NUM`. No arguments are added to it. Pass what the script needs in the command, where [variables](configuration.md#variables) can be used as well:
+The command runs in the shell, with the working directory and the environment variables of the process, including `PC_PROC_NAME` and `PC_REPLICA_NUM`. `PC_PROC_PID` is the PID of the process, and is not set for a daemon. No arguments are added to it. Pass what the script needs in the command, where [variables](configuration.md#variables) can be used as well:
 
 ```yaml
 processes:

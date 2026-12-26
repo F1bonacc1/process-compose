@@ -118,11 +118,11 @@ func TestMetricsProbe_Daemon(t *testing.T) {
 }
 
 // The metrics command gets the environment of the process, and not just the one
-// that Process Compose was started with.
+// that Process Compose was started with. A daemon has no PID to pass.
 func TestMetricsProbe_InheritsProcessEnvironment(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "env")
 	p := newMeteredProcess(true, "true",
-		`echo "$PC_PROC_NAME $PC_REPLICA_NUM $FROM_DOTENV $FROM_GLOBAL $FROM_PROCESS" > "$OUT"; echo '{"mem": 1099511627776}'`,
+		`echo "$PC_PROC_NAME $PC_REPLICA_NUM $FROM_DOTENV $FROM_GLOBAL $FROM_PROCESS pid=$PC_PROC_PID" > "$OUT"; echo '{"mem": 1099511627776}'`,
 		withDotEnv(map[string]string{"FROM_DOTENV": "dotenv"}),
 		withGlobalEnv([]string{"FROM_GLOBAL=global"}),
 		func(p *Process) {
@@ -137,7 +137,21 @@ func TestMetricsProbe_InheritsProcessEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the metrics command did not get the environment of the process: %v", err)
 	}
-	if want := "metered 3 dotenv global process\n"; string(got) != want {
+	if want := "metered 3 dotenv global process pid=\n"; string(got) != want {
 		t.Errorf("environment of the metrics command = %q, want %q", got, want)
 	}
+}
+
+// The command reports the PID as the memory, which is therefore the exact value
+// expected from a probe that replaces the usage.
+func TestMetricsProbe_ReplaceGetsPid(t *testing.T) {
+	p := newMeteredProcess(false, getSleepCommand(120), `echo "{\"mem\": $PC_PROC_PID}"`,
+		func(p *Process) { p.procConf.MetricsProbe.Mode = metrics.ModeReplace },
+	)
+	runMetered(t, p)
+
+	waitForMem(t, p, func(mem int64) bool {
+		pid := p.command.Pid()
+		return pid > 0 && mem == int64(pid)
+	})
 }

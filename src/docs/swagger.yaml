@@ -99,12 +99,22 @@ components:
                 timeoutSeconds:
                     type: integer
             type: object
+        metrics.Mode:
+            enum:
+                - add
+                - replace
+            type: string
+            x-enum-varnames:
+                - ModeAdd
+                - ModeReplace
         metrics.UsageProbe:
             properties:
                 exec:
                     $ref: '#/components/schemas/health.ExecProbe'
                 initialDelay:
                     type: integer
+                mode:
+                    $ref: '#/components/schemas/metrics.Mode'
                 periodSeconds:
                     type: integer
                 timeoutSeconds:

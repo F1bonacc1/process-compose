@@ -126,3 +126,36 @@ func TestCollectorTimeoutKillsProcessTree(t *testing.T) {
 		t.Errorf("a child of the timed out command was not killed (stat error = %v)", err)
 	}
 }
+
+func TestCollectorApply(t *testing.T) {
+	mem, cpu := int64(100), 5.0
+	both, none := Usage{Mem: &mem, CPU: &cpu}, Usage{}
+	tests := []struct {
+		name     string
+		mode     Mode
+		reported Usage
+		ownMem   int64
+		ownCPU   float64
+		wantMem  int64
+		wantCPU  float64
+	}{
+		{"add", ModeAdd, both, 10, 1, 110, 6},
+		{"add to unknown", ModeAdd, both, -1, -1, 100, 5},
+		{"add only mem", ModeAdd, Usage{Mem: &mem}, 10, 1, 110, 1},
+		{"add nothing", ModeAdd, none, 10, 1, 10, 1},
+		{"add nothing to unknown", ModeAdd, none, -1, -1, -1, -1},
+		{"replace", ModeReplace, both, 10, 1, 100, 5},
+		{"replace a larger value", ModeReplace, both, 1000, 50, 100, 5},
+		{"replace only cpu", ModeReplace, Usage{CPU: &cpu}, 10, 1, 10, 5},
+		{"replace nothing", ModeReplace, none, 10, 1, 10, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &Collector{probe: UsageProbe{Mode: tt.mode}, latest: tt.reported}
+			gotMem, gotCPU := c.Apply(tt.ownMem, tt.ownCPU)
+			if gotMem != tt.wantMem || gotCPU != tt.wantCPU {
+				t.Errorf("Apply(%d, %v) = %d, %v, want %d, %v", tt.ownMem, tt.ownCPU, gotMem, gotCPU, tt.wantMem, tt.wantCPU)
+			}
+		})
+	}
+}

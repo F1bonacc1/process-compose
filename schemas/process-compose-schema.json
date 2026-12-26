@@ -606,6 +606,13 @@
         "exec": {
           "$ref": "#/$defs/ExecProbe"
         },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "add",
+            "replace"
+          ]
+        },
         "initial_delay_seconds": {
           "type": "integer"
         },
