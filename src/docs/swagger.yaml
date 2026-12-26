@@ -99,6 +99,17 @@ components:
                 timeoutSeconds:
                     type: integer
             type: object
+        metrics.UsageProbe:
+            properties:
+                exec:
+                    $ref: '#/components/schemas/health.ExecProbe'
+                initialDelay:
+                    type: integer
+                periodSeconds:
+                    type: integer
+                timeoutSeconds:
+                    type: integer
+            type: object
         time.Duration:
             enum:
                 - -9.223372036854776e+18
@@ -402,6 +413,8 @@ components:
                     $ref: '#/components/schemas/types.LoggerConfig'
                 mcp:
                     $ref: '#/components/schemas/types.MCPProcessConfig'
+                metricsProbe:
+                    $ref: '#/components/schemas/metrics.UsageProbe'
                 monitorFor:
                     $ref: '#/components/schemas/types.MonitorFor'
                 monitorSilenceThreshold:

@@ -154,6 +154,23 @@
                 },
                 "type": "object"
             },
+            "metrics.UsageProbe": {
+                "properties": {
+                    "exec": {
+                        "$ref": "#/components/schemas/health.ExecProbe"
+                    },
+                    "initialDelay": {
+                        "type": "integer"
+                    },
+                    "periodSeconds": {
+                        "type": "integer"
+                    },
+                    "timeoutSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "time.Duration": {
                 "enum": [
                     -9223372036854776000,
@@ -566,6 +583,9 @@
                     },
                     "mcp": {
                         "$ref": "#/components/schemas/types.MCPProcessConfig"
+                    },
+                    "metricsProbe": {
+                        "$ref": "#/components/schemas/metrics.UsageProbe"
                     },
                     "monitorFor": {
                         "$ref": "#/components/schemas/types.MonitorFor"

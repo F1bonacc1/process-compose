@@ -2023,6 +2023,9 @@ func (p *ProjectRunner) UpdateProcess(updated *types.ProcessConfig) error {
 	isScaleChanged := false
 	validateProbes(updated.LivenessProbe)
 	validateProbes(updated.ReadinessProbe)
+	if updated.MetricsProbe != nil {
+		updated.MetricsProbe.ValidateAndSetDefaults()
+	}
 	p.assignExecutableAndArgs(updated)
 	if currentProc, ok := p.project.Processes[updated.ReplicaName]; ok {
 		equal := currentProc.Compare(updated)

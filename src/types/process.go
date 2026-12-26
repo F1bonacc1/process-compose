@@ -13,6 +13,7 @@ import (
 
 	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/metrics"
 	"github.com/rs/zerolog/log"
 	"gopkg.in/yaml.v3"
 )
@@ -40,6 +41,7 @@ type (
 		DependsOn               DependsOnConfig     `yaml:"depends_on,omitempty" json:"dependsOn,omitempty"`
 		LivenessProbe           *health.Probe       `yaml:"liveness_probe,omitempty" json:"livenessProbe,omitempty"`
 		ReadinessProbe          *health.Probe       `yaml:"readiness_probe,omitempty" json:"readinessProbe,omitempty"`
+		MetricsProbe            *metrics.UsageProbe `yaml:"metrics_probe,omitempty" json:"metricsProbe,omitempty"`
 		ReadyLogLine            string              `yaml:"ready_log_line,omitempty" json:"readyLogLine,omitempty"`
 		ShutDownParams          ShutDownParams      `yaml:"shutdown,omitempty" json:"shutDownParams"`
 		DisableAnsiColors       bool                `yaml:"disable_ansi_colors,omitempty" json:"disableAnsiColors,omitempty"`
@@ -174,6 +176,7 @@ func (p *ProcessConfig) compareCompositeFields(another *ProcessConfig) bool {
 		{p.LoggerConfig, another.LoggerConfig},
 		{p.LivenessProbe, another.LivenessProbe},
 		{p.ReadinessProbe, another.ReadinessProbe},
+		{p.MetricsProbe, another.MetricsProbe},
 		{p.ShutDownParams, another.ShutDownParams},
 		{p.Vars, another.Vars},
 		{p.Extensions, another.Extensions},
@@ -282,6 +285,9 @@ func (p *ProcessConfig) ValidateProcessConfig() error {
 	}
 	if p.ShutDownParams.SendKeys != "" && !p.IsInteractive && !p.IsTty {
 		return fmt.Errorf("process '%s': shutdown.send_keys requires is_interactive (or is_tty)", p.Name)
+	}
+	if p.MetricsProbe != nil && (p.MetricsProbe.Exec == nil || p.MetricsProbe.Exec.Command == "") {
+		return fmt.Errorf("process '%s': metrics_probe requires exec.command", p.Name)
 	}
 	if len(p.Extensions) == 0 {
 		return nil // no error

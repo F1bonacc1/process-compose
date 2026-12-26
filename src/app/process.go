@@ -21,6 +21,7 @@ import (
 
 	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/metrics"
 	"github.com/f1bonacc1/process-compose/src/pclog"
 
 	"github.com/fatih/color"
@@ -84,6 +85,7 @@ type Process struct {
 	dotEnvVars           map[string]string
 	truncateLogs         bool
 	metricsProc          *puproc.Process
+	metricsCollector     *metrics.Collector
 	lastStatusPoll       time.Time
 	refRate              time.Duration
 	withRecursiveMetrics bool
@@ -217,6 +219,8 @@ loop:
 			p.setState(types.ProcessStateLaunched)
 			p.waitForDaemonCompletion()
 		}
+		// Not before the daemon is done: its metrics outlive its launcher.
+		p.stopMetrics()
 
 		if !p.isRestartable() {
 			break
@@ -872,7 +876,24 @@ func (p *Process) getStartTime() time.Time {
 	return p.startTime
 }
 
+// getResourceUsage returns the usage of the process, plus whatever its metrics
+// probe reports. A value that nothing can report is -1.
 func (p *Process) getResourceUsage() (int64, float64) {
+	mem, cpu := p.getOwnResourceUsage()
+	if p.metricsCollector == nil {
+		return mem, cpu
+	}
+	extra := p.metricsCollector.Latest()
+	if extra.Mem != nil {
+		mem = max(mem, 0) + *extra.Mem
+	}
+	if extra.CPU != nil {
+		cpu = max(cpu, 0) + *extra.CPU
+	}
+	return mem, cpu
+}
+
+func (p *Process) getOwnResourceUsage() (int64, float64) {
 	if p.procConf.IsDaemon {
 		return -1, -1
 	}
@@ -1158,6 +1179,7 @@ func (p *Process) getStartingStateName() string {
 
 func (p *Process) setUpProbes() {
 	var err error
+	p.setUpMetrics()
 	if p.procConf.LivenessProbe != nil {
 		p.liveProber, err = health.New(
 			p.getName()+"_live_probe",
@@ -1195,6 +1217,10 @@ func (p *Process) startProbes() {
 	if p.readyProber != nil {
 		p.readyProber.Start()
 	}
+
+	if p.metricsCollector != nil {
+		p.metricsCollector.Start()
+	}
 }
 
 func (p *Process) stopProbes() {
@@ -1204,6 +1230,32 @@ func (p *Process) stopProbes() {
 
 	if p.readyProber != nil {
 		p.readyProber.Stop()
+	}
+
+	p.stopMetrics()
+}
+
+func (p *Process) setUpMetrics() {
+	if p.procConf.MetricsProbe == nil {
+		return
+	}
+	collector, err := metrics.NewCollector(
+		p.getName(),
+		*p.procConf.MetricsProbe,
+		p.getProcessEnvironment(),
+		p.shellConfig,
+	)
+	if err != nil {
+		log.Error().Msgf("failed to setup metrics probe for %s - %s", p.getName(), err.Error())
+		p.logBuffer.Write("Error: " + err.Error())
+		return
+	}
+	p.metricsCollector = collector
+}
+
+func (p *Process) stopMetrics() {
+	if p.metricsCollector != nil {
+		p.metricsCollector.Stop()
 	}
 }
 

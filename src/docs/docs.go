@@ -1234,6 +1234,23 @@ const docTemplate = `{
                 }
             }
         },
+        "metrics.UsageProbe": {
+            "type": "object",
+            "properties": {
+                "exec": {
+                    "$ref": "#/definitions/health.ExecProbe"
+                },
+                "initialDelay": {
+                    "type": "integer"
+                },
+                "periodSeconds": {
+                    "type": "integer"
+                },
+                "timeoutSeconds": {
+                    "type": "integer"
+                }
+            }
+        },
         "time.Duration": {
             "type": "integer",
             "enum": [
@@ -1651,6 +1668,9 @@ const docTemplate = `{
                 },
                 "mcp": {
                     "$ref": "#/definitions/types.MCPProcessConfig"
+                },
+                "metricsProbe": {
+                    "$ref": "#/definitions/metrics.UsageProbe"
                 },
                 "monitorFor": {
                     "$ref": "#/definitions/types.MonitorFor"

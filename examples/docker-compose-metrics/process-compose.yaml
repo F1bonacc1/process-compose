@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/F1bonacc1/process-compose/main/schemas/process-compose-schema.json
+version: "0.5"
+
+processes:
+  # Containers run under the docker daemon and not under this process, so their
+  # usage is collected by a script and added to the MEM and CPU columns.
+  stack:
+    command: "docker compose -f docker-compose.yaml up"
+    metrics_probe:
+      exec:
+        command: "./compose-metrics.sh -f docker-compose.yaml"
+      period_seconds: 5
+      timeout_seconds: 10
