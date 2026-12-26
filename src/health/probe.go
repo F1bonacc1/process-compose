@@ -98,9 +98,7 @@ func (p *HttpProbe) validateAndSetHttpDefaults() {
 	if len(strings.TrimSpace(p.Path)) == 0 {
 		p.Path = "/"
 	}
-	if p.Port == "" {
-		p.NumPort = 0
-	} else {
+	if p.Port != "" {
 		p.NumPort, _ = strconv.Atoi(p.Port)
 	}
 	if p.NumPort < 1 || p.NumPort > 65535 {

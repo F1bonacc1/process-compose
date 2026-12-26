@@ -98,6 +98,34 @@ func TestProbe_validateAndSetDefaults(t *testing.T) {
 	}
 }
 
+func TestHttpProbe_ports(t *testing.T) {
+	tests := []struct {
+		name    string
+		port    string
+		numPort int
+		want    string
+	}{
+		{"num_port only", "", 8080, "http://127.0.0.1:8080/"},
+		{"port only", "9090", 0, "http://127.0.0.1:9090/"},
+		{"port wins over num_port", "9090", 8080, "http://127.0.0.1:9090/"},
+		{"neither", "", 0, "http://127.0.0.1/"},
+		{"num_port out of range", "", 70000, "http://127.0.0.1/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := Probe{HttpGet: &HttpProbe{Port: tt.port, NumPort: tt.numPort}}
+			p.ValidateAndSetDefaults()
+			got, err := p.HttpGet.getUrl()
+			if err != nil {
+				t.Fatalf("getUrl() error = %v", err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("getUrl() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestHttpProbe_getUrl(t *testing.T) {
 	type fields struct {
 		Host   string
