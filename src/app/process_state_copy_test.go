@@ -63,7 +63,6 @@ func TestGetProcessStateReturnsCopyWhenNotRunning(t *testing.T) {
 // the state it was started with.
 func TestRenameProcessKeepsStoredState(t *testing.T) {
 	runner := newStateCopyRunner(t, "echo done")
-	runner.initProcessStates()
 	stored := runner.processStates["proc"]
 
 	runner.renameProcess("proc", "proc-0")
