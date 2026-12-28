@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -428,5 +429,59 @@ func TestLoad_LogLengthWithMultipleFiles(t *testing.T) {
 				t.Errorf("LogLength = %d, want %d", project.LogLength, tt.want)
 			}
 		})
+	}
+}
+
+// Shell parameter expansion that envsubst doesn't support must not fail the
+// load of a file that disabled the expansion.
+func TestLoad_DisableEnvExpansionWithShellSyntax(t *testing.T) {
+	const command = `hosts=(a b); echo "${hosts[@]}" $$ $HOME`
+	load := func(t *testing.T, header string) (string, error) {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "process-compose.yaml")
+		yaml := header + "\nprocesses:\n  list:\n    command: '" + command + "'\n"
+		if err := os.WriteFile(file, []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		project, err := Load(&LoaderOptions{
+			FileNames:        []string{file},
+			IsInternalLoader: true,
+		})
+		if err != nil {
+			return "", err
+		}
+		return project.Processes["list"].Command, nil
+	}
+
+	got, err := load(t, "disable_env_expansion: true")
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if got != command {
+		t.Errorf("Command = %q, want %q", got, command)
+	}
+
+	if _, err = load(t, "disable_env_expansion: false"); err == nil {
+		t.Error("expected the unsupported syntax to fail the load when the expansion is enabled")
+	}
+}
+
+// With a YAML error the flag can't be read, so the expansion fails first. The
+// message must still name the YAML error.
+func TestLoad_DisableEnvExpansionWithYamlError(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "process-compose.yaml")
+	content := "disable_env_expansion: true\nprocesses:\n  list:\n    command: 'echo ${hosts[@]}\n"
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(&LoaderOptions{
+		FileNames:        []string{file},
+		IsInternalLoader: true,
+	})
+	if err == nil {
+		t.Fatal("expected the load to fail")
+	}
+	if !strings.Contains(err.Error(), "not valid YAML: yaml:") {
+		t.Errorf("error does not name the YAML error: %v", err)
 	}
 }
