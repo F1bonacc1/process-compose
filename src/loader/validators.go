@@ -93,12 +93,16 @@ func validateNoCircularDependencies(p *types.Project) error {
 
 func isCyclicHelper(p *types.Project, procName string, visited map[string]bool, stack map[string]bool) bool {
 	visited[procName] = true
-	stack[procName] = true
 
 	processes, err := p.GetProcesses(procName)
 	if err != nil {
+		// An undefined dependency is not a cycle. It is reported by
+		// validateDependencyIsEnabled, so keep it off the stack: otherwise the
+		// next process that depends on it looks like it closes a cycle.
 		return false
 	}
+
+	stack[procName] = true
 	for _, process := range processes {
 		dependencies := process.GetDependencies()
 		for _, neighbor := range dependencies {
