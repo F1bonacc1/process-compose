@@ -28,8 +28,8 @@ type HttpProbe struct {
 	Host       string            `yaml:"host,omitempty" json:"host,omitempty"`
 	Path       string            `yaml:"path,omitempty" json:"path,omitempty"`
 	Scheme     string            `yaml:"scheme,omitempty" json:"scheme,omitempty"`
-	Port       string            `yaml:"port,omitempty" json:"port,omitempty"`
-	NumPort    int               `yaml:"num_port,omitempty" json:"numPort,omitempty"`
+	Port       string            `yaml:"port,omitempty" json:"port,omitempty" jsonschema:"oneof_type=string;integer"`
+	NumPort    int               `yaml:"num_port,omitempty" json:"numPort,omitempty" jsonschema:"-"`
 	Headers    map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`
 	StatusCode int               `yaml:"status_code,omitempty" json:"statusCode,omitempty"`
 }

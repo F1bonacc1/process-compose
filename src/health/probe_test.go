@@ -98,6 +98,21 @@ func TestProbe_validateAndSetDefaults(t *testing.T) {
 	}
 }
 
+func TestHttpProbeClearsParsedPort(t *testing.T) {
+	probe := HttpProbe{Port: "8080"}
+	probe.validateAndSetHttpDefaults()
+	if probe.NumPort != 8080 {
+		t.Fatalf("parsed port = %d, want 8080", probe.NumPort)
+	}
+
+	// Removing port in the editor can leave the old num_port in the YAML.
+	probe.Port = ""
+	probe.validateAndSetHttpDefaults()
+	if probe.NumPort != 0 {
+		t.Errorf("parsed port after clearing port = %d, want 0", probe.NumPort)
+	}
+}
+
 func TestHttpProbe_getUrl(t *testing.T) {
 	type fields struct {
 		Host   string
