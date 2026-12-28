@@ -44,10 +44,14 @@
           "type": "string"
         },
         "port": {
-          "type": "string"
-        },
-        "num_port": {
-          "type": "integer"
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
         },
         "headers": {
           "additionalProperties": {

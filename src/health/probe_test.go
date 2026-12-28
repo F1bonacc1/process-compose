@@ -98,31 +98,18 @@ func TestProbe_validateAndSetDefaults(t *testing.T) {
 	}
 }
 
-func TestHttpProbe_ports(t *testing.T) {
-	tests := []struct {
-		name    string
-		port    string
-		numPort int
-		want    string
-	}{
-		{"num_port only", "", 8080, "http://127.0.0.1:8080/"},
-		{"port only", "9090", 0, "http://127.0.0.1:9090/"},
-		{"port wins over num_port", "9090", 8080, "http://127.0.0.1:9090/"},
-		{"neither", "", 0, "http://127.0.0.1/"},
-		{"num_port out of range", "", 70000, "http://127.0.0.1/"},
+func TestHttpProbeClearsParsedPort(t *testing.T) {
+	probe := HttpProbe{Port: "8080"}
+	probe.validateAndSetHttpDefaults()
+	if probe.NumPort != 8080 {
+		t.Fatalf("parsed port = %d, want 8080", probe.NumPort)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := Probe{HttpGet: &HttpProbe{Port: tt.port, NumPort: tt.numPort}}
-			p.ValidateAndSetDefaults()
-			got, err := p.HttpGet.getUrl()
-			if err != nil {
-				t.Fatalf("getUrl() error = %v", err)
-			}
-			if got.String() != tt.want {
-				t.Errorf("getUrl() = %v, want %v", got, tt.want)
-			}
-		})
+
+	// Removing port in the editor can leave the old num_port in the YAML.
+	probe.Port = ""
+	probe.validateAndSetHttpDefaults()
+	if probe.NumPort != 0 {
+		t.Errorf("parsed port after clearing port = %d, want 0", probe.NumPort)
 	}
 }
 
