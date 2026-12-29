@@ -364,6 +364,12 @@ func (w *Watcher) Start() {
 	if !w.started.CompareAndSwap(false, true) {
 		return
 	}
+	// Stop closes stopCh under mtx, so Add never runs alongside its wg.Wait.
+	w.mtx.Lock()
+	defer w.mtx.Unlock()
+	if w.isStopped() {
+		return
+	}
 	w.wg.Add(2)
 	go w.eventLoop()
 	go w.dispatchLoop()
@@ -386,7 +392,9 @@ func (w *Watcher) isStopped() bool {
 func (w *Watcher) Stop() error {
 	var err error
 	w.stopOnce.Do(func() {
+		w.mtx.Lock()
 		close(w.stopCh)
+		w.mtx.Unlock()
 		err = w.fsw.Close()
 
 		w.mtx.Lock()
