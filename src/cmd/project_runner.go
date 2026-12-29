@@ -37,6 +37,7 @@ func getProjectRunner(process []string, noDeps bool, mainProcess string, mainPro
 			WithProject(project).
 			WithProcessesToRun(process).
 			WithOrderedShutdown(*pcFlags.IsOrderedShutdown).
+			WithDotEnvDisabled(*pcFlags.DisableDotEnv).
 			WithNoDeps(noDeps).
 			WithLogTruncate(*pcFlags.LogsTruncate).
 			WithSlowRefRate(*pcFlags.SlowRefreshRate).
