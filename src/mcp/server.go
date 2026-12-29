@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/f1bonacc1/process-compose/src/config"
 	"github.com/f1bonacc1/process-compose/src/types"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -205,7 +206,7 @@ func (s *Server) startStdio() error {
 
 // startSSE starts the MCP server with SSE transport
 func (s *Server) startSSE() error {
-	addr := fmt.Sprintf("%s:%d", s.config.Host, s.config.Port)
+	addr := config.JoinHostPort(s.config.Host, s.config.Port)
 	log.Info().
 		Str("address", addr).
 		Msg("Starting MCP server with SSE transport")

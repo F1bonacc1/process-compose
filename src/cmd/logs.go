@@ -10,6 +10,7 @@ import (
 
 	"github.com/f1bonacc1/process-compose/src/api"
 	"github.com/f1bonacc1/process-compose/src/client"
+	"github.com/f1bonacc1/process-compose/src/config"
 	"github.com/f1bonacc1/process-compose/src/pclog"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -131,7 +132,7 @@ func getLogClient() *client.LogClient {
 	if *pcFlags.IsUnixSocket {
 		lc = client.NewLogClient("unix", *pcFlags.UnixSocketPath)
 	} else {
-		address := fmt.Sprintf("%s:%d", *pcFlags.Address, *pcFlags.PortNum)
+		address := config.JoinURLHostPort(*pcFlags.Address, *pcFlags.PortNum)
 		lc = client.NewLogClient(address, "")
 	}
 	return lc
