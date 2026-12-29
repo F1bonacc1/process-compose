@@ -2077,7 +2077,7 @@ func (p *ProjectRunner) ReloadProject() (map[string]string, error) {
 		EnvFileNames:     p.project.EnvFileNames,
 		IsInternalLoader: true,
 	}
-	opts.WithTuiDisabled(p.disableDotenv)
+	opts.DisableDotenv(p.disableDotenv)
 	opts.WithTuiDisabled(p.isTuiOn)
 	project, err := loader.Load(opts)
 	if err != nil {
