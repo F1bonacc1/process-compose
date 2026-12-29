@@ -744,6 +744,42 @@ func TestWatcher_StopIsCleanAndIdempotent(t *testing.T) {
 	t.Errorf("goroutines = %d after Stop, want <= %d (leak)", runtime.NumGoroutine(), baseline+2)
 }
 
+// TestWatcher_StopDuringStart covers a project that shuts down while it is
+// still starting. The failure only shows under -race, and one attempt can miss
+// it, hence the loop.
+func TestWatcher_StopDuringStart(t *testing.T) {
+	for range 300 {
+		w, err := New(newMockController(), testOptions())
+		if err != nil {
+			t.Fatalf("New() error = %v", err)
+		}
+		started := make(chan struct{})
+		go func() {
+			w.Start()
+			close(started)
+		}()
+		if err := w.Stop(); err != nil {
+			t.Fatalf("Stop() error = %v", err)
+		}
+		<-started
+	}
+}
+
+// TestWatcher_StartAfterStop checks that a stopped watcher stays stopped and
+// can be stopped again.
+func TestWatcher_StartAfterStop(t *testing.T) {
+	w, err := New(newMockController(), testOptions())
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	for i := range 2 {
+		if err := w.Stop(); err != nil {
+			t.Fatalf("Stop() #%d error = %v", i+1, err)
+		}
+		w.Start()
+	}
+}
+
 func TestWatcher_StartIsIdempotent(t *testing.T) {
 	w := newTestWatcher(t, newMockController(), testOptions())
 	w.Start()
