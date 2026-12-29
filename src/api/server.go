@@ -1,12 +1,12 @@
 package api
 
 import (
-	"fmt"
 	"net"
 	"net/http"
 	"os"
 
 	"github.com/f1bonacc1/process-compose/src/app"
+	"github.com/f1bonacc1/process-compose/src/config"
 	"github.com/f1bonacc1/process-compose/src/docs"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
@@ -49,7 +49,7 @@ func StartHttpServerWithUnixSocket(useLogger bool, unixSocket string, project ap
 
 func StartHttpServerWithTCP(useLogger bool, address string, port int, project app.IProject) (*http.Server, error) {
 	router := getRouter(useLogger, project)
-	endPoint := fmt.Sprintf("%s:%d", address, port)
+	endPoint := config.JoinHostPort(address, port)
 	log.Info().Msgf("start http server listening %s", endPoint)
 
 	server := &http.Server{
@@ -58,7 +58,7 @@ func StartHttpServerWithTCP(useLogger bool, address string, port int, project ap
 	}
 
 	// Update swagger address and port dynamically based on the provided address and port
-	docs.SwaggerInfo.Host = fmt.Sprintf("%s:%d", address, port)
+	docs.SwaggerInfo.Host = config.JoinURLHostPort(address, port)
 
 	go func() {
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {

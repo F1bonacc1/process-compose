@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -63,7 +62,7 @@ func NewUdsClient(sockPath string, logLength int) *PcClient {
 }
 
 func NewTcpClient(host string, port, logLength int) *PcClient {
-	address := fmt.Sprintf("%s:%d", host, port)
+	address := config.JoinURLHostPort(host, port)
 	c := newClient(address, &http.Client{}, logLength)
 	c.logger = NewLogClient(address, "")
 	return c
