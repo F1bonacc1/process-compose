@@ -224,6 +224,44 @@ func TestStartupLimit_DependencyInSameNamespace(t *testing.T) {
 	waitForStart(t, runner, "dependent", 5*time.Second)
 }
 
+func TestStartupLimit_DependencyReplacedWhileQueued(t *testing.T) {
+	dependency := limitedProc("dependency", readyAfter(0.5), "ready")
+	dependency.Namespace = types.Namespaces{"other"}
+	dependent := limitedProc("dependent", readyAfter(0), "ready")
+	dependent.DependsOn = types.DependsOnConfig{"dependency": {Condition: types.ProcessConditionLogReady}}
+	unrelated := limitedProc("unrelated", readyAfter(0), "ready")
+	unrelated.Disabled = true
+	runner := runLimitedProject(t,
+		types.NamespaceConfig{MaxConcurrentStartups: 1, StartupTimeout: "30s"},
+		limitedProc("holder", getSleepCommand(30), "never printed"),
+		dependency,
+		dependent,
+		unrelated,
+	)
+	waitForProcessState(t, runner, "dependent", types.ProcessStateQueued, 5*time.Second)
+
+	replacement := limitedProc("dependency", readyAfter(3), "ready")
+	replacement.Namespace = dependency.Namespace
+	if err := runner.UpdateProcess(&replacement); err != nil {
+		t.Fatalf("UpdateProcess() error = %v", err)
+	}
+	if err := runner.StopProcess("holder"); err != nil {
+		t.Fatalf("StopProcess() error = %v", err)
+	}
+	if err := runner.StartProcess("unrelated"); err != nil {
+		t.Fatalf("StartProcess() error = %v", err)
+	}
+
+	waitForProcessHealth(t, runner, "dependency", types.ProcessHealthReady, 10*time.Second)
+	dependencyReady := *processState(t, runner, "dependency").ProcessReadyTime
+	if start := waitForStart(t, runner, "unrelated", 5*time.Second); !start.Before(dependencyReady) {
+		t.Errorf("unrelated started at %v, want it to get the slot before dependency was ready (%v)", start, dependencyReady)
+	}
+	if start := waitForStart(t, runner, "dependent", 5*time.Second); start.Before(dependencyReady) {
+		t.Errorf("dependent started at %v, want it to wait until dependency was ready (%v)", start, dependencyReady)
+	}
+}
+
 func TestStartupLimit_StopWhileQueued(t *testing.T) {
 	runner := runLimitedProject(t,
 		types.NamespaceConfig{MaxConcurrentStartups: 1},

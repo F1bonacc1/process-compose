@@ -408,30 +408,36 @@ var errWaitAborted = errors.New("process was stopped while waiting to start")
 // waitToStart blocks until waiter may start: its dependencies are met and, in
 // a namespace that caps concurrent startups, it holds a startup slot.
 func (p *ProjectRunner) waitToStart(waiter *Process) error {
-	if err := p.waitIfNeeded(waiter); err != nil {
-		return err
+	limiter := p.startupLimiterFor(waiter.procConf)
+	for {
+		satisfied, err := p.waitIfNeeded(waiter)
+		if err != nil || limiter == nil {
+			return err
+		}
+		release, err := p.acquireStartupSlot(limiter, waiter)
+		if err != nil {
+			return err
+		}
+		if p.areStillCurrent(satisfied, waiter.procConf.DependsOn) {
+			limiter.holdWhileStarting(waiter, release)
+			return nil
+		}
+		release()
 	}
-	return p.acquireStartupSlot(waiter)
 }
 
-// acquireStartupSlot takes a startup slot for proc when its namespace caps
-// concurrent startups, waiting in the Queued state if none is free. The slot
-// is given back by the limiter once proc stops counting as starting.
-func (p *ProjectRunner) acquireStartupSlot(proc *Process) error {
-	limiter := p.startupLimiterFor(proc.procConf)
-	if limiter == nil {
-		return nil
-	}
+// acquireStartupSlot takes a startup slot of limiter for proc, waiting in the
+// Queued state if none is free. It returns the function that frees the slot.
+func (p *ProjectRunner) acquireStartupSlot(limiter *startupLimiter, proc *Process) (release func(), err error) {
 	release, ok := limiter.acquire(proc.getName(), proc.procRunCtx.Done(), func() {
 		log.Info().Msgf("%s is queued: %d process(es) of namespace %s are already starting",
 			proc.getName(), limiter.limit, limiter.namespace)
 		proc.setQueued()
 	})
 	if !ok {
-		return errWaitAborted
+		return nil, errWaitAborted
 	}
-	limiter.holdWhileStarting(proc, release)
-	return nil
+	return release, nil
 }
 
 func (p *ProjectRunner) initStartupLimiters() {
@@ -458,18 +464,18 @@ func (p *ProjectRunner) startupLimiterFor(conf *types.ProcessConfig) *startupLim
 	return nil
 }
 
-func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
+func (p *ProjectRunner) waitIfNeeded(waiter *Process) (satisfied map[string]*Process, err error) {
 	process := waiter.procConf
 	// Cancelled when the waiting process is shut down, which releases every
 	// wait below instead of leaving this goroutine parked on a dependency that
 	// may only resolve minutes later (or never).
 	abort := waiter.procRunCtx.Done()
-	satisfied := make(map[string]*Process, len(process.DependsOn))
+	satisfied = make(map[string]*Process, len(process.DependsOn))
 	for !p.areStillCurrent(satisfied, process.DependsOn) {
 		for k := range process.DependsOn {
 			dependency, err := p.waitForDependency(waiter, k, abort)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			satisfied[k] = dependency
 		}
@@ -478,10 +484,10 @@ func (p *ProjectRunner) waitIfNeeded(waiter *Process) error {
 	// still keep the process from starting.
 	select {
 	case <-abort:
-		return errWaitAborted
+		return nil, errWaitAborted
 	default:
 	}
-	return nil
+	return satisfied, nil
 }
 
 func (p *ProjectRunner) areStillCurrent(satisfied map[string]*Process, dependencies types.DependsOnConfig) bool {
