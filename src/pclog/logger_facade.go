@@ -21,6 +21,7 @@ type PCLog struct {
 	wg            sync.WaitGroup
 	closer        sync.Once
 	isClosed      atomic.Bool
+	closeMtx      sync.RWMutex // held for reading while sending to logEventChan
 	noMetaData    bool
 	flushEachLine bool
 }
@@ -128,6 +129,8 @@ func (l *PCLog) getRollingWriter(filePath string, rotation *types.LogRotationCon
 }
 
 func (l *PCLog) Info(message string, process string, replica int) {
+	l.closeMtx.RLock()
+	defer l.closeMtx.RUnlock()
 	if l.isClosed.Load() {
 		return
 	}
@@ -140,6 +143,8 @@ func (l *PCLog) Info(message string, process string, replica int) {
 }
 
 func (l *PCLog) Error(message string, process string, replica int) {
+	l.closeMtx.RLock()
+	defer l.closeMtx.RUnlock()
 	if l.isClosed.Load() {
 		return
 	}
@@ -156,8 +161,10 @@ func (l *PCLog) Close() {
 		return
 	}
 	l.closer.Do(func() {
+		l.closeMtx.Lock()
 		l.isClosed.Store(true)
 		close(l.logEventChan)
+		l.closeMtx.Unlock()
 		l.wg.Wait()
 		l.writer.Flush()
 		l.file.Close()
