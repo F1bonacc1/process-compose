@@ -415,6 +415,7 @@ func (p *Process) isRestartable() bool {
 func (p *Process) waitForStarted(abort <-chan struct{}) {
 	select {
 	case <-p.procStartedChan:
+	case <-p.procDoneChan:
 	case <-p.procRunCtx.Done():
 	case <-abort:
 	}
