@@ -1234,6 +1234,37 @@ const docTemplate = `{
                 }
             }
         },
+        "metrics.Mode": {
+            "type": "string",
+            "enum": [
+                "add",
+                "replace"
+            ],
+            "x-enum-varnames": [
+                "ModeAdd",
+                "ModeReplace"
+            ]
+        },
+        "metrics.UsageProbe": {
+            "type": "object",
+            "properties": {
+                "exec": {
+                    "$ref": "#/definitions/health.ExecProbe"
+                },
+                "initialDelay": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "$ref": "#/definitions/metrics.Mode"
+                },
+                "periodSeconds": {
+                    "type": "integer"
+                },
+                "timeoutSeconds": {
+                    "type": "integer"
+                }
+            }
+        },
         "time.Duration": {
             "type": "integer",
             "enum": [
@@ -1651,6 +1682,9 @@ const docTemplate = `{
                 },
                 "mcp": {
                     "$ref": "#/definitions/types.MCPProcessConfig"
+                },
+                "metricsProbe": {
+                    "$ref": "#/definitions/metrics.UsageProbe"
                 },
                 "monitorFor": {
                     "$ref": "#/definitions/types.MonitorFor"

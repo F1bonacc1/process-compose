@@ -8,6 +8,7 @@ import (
 	"text/template"
 
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/metrics"
 	"github.com/f1bonacc1/process-compose/src/types"
 	"github.com/rs/zerolog/log"
 )
@@ -57,6 +58,22 @@ func (t *Templater) RenderProcess(proc *types.ProcessConfig) {
 	t.renderLoggerConfig(proc.LoggerConfig, proc.Vars)
 	t.renderProbe(proc.ReadinessProbe, proc, "readiness_probe")
 	t.renderProbe(proc.LivenessProbe, proc, "liveness_probe")
+	t.renderMetricsProbe(proc.MetricsProbe, proc)
+}
+
+func (t *Templater) renderMetricsProbe(probe *metrics.UsageProbe, procConf *types.ProcessConfig) {
+	if probe == nil {
+		return
+	}
+	if probe.Exec != nil {
+		// Tools that report usage tend to take a Go template of their own, as
+		// `docker stats --format` does, so the opt-out applies here too.
+		if !procConf.DisableCommandRendering {
+			probe.Exec.Command = t.renderField("metrics_probe.exec.command", probe.Exec.Command, procConf.Vars)
+		}
+		probe.Exec.WorkingDir = t.renderField("metrics_probe.exec.working_dir", probe.Exec.WorkingDir, procConf.Vars)
+	}
+	probe.ValidateAndSetDefaults()
 }
 
 func (t *Templater) renderLoggerConfig(logger *types.LoggerConfig, vars types.Vars) {

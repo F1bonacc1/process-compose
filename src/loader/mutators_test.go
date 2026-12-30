@@ -13,6 +13,7 @@ import (
 	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/config"
 	"github.com/f1bonacc1/process-compose/src/health"
+	"github.com/f1bonacc1/process-compose/src/metrics"
 	"github.com/f1bonacc1/process-compose/src/types"
 )
 
@@ -914,5 +915,57 @@ func Test_renderTemplatesErrorNamesField(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "field shutdown.command") {
 		t.Errorf("expected the error to name the field, got %q", err.Error())
+	}
+}
+
+// Test_metricsProbeMutators pins that a metrics probe inherits the working dir
+// of the process and is rendered separately for every replica.
+func Test_metricsProbeMutators(t *testing.T) {
+	p := &types.Project{
+		Processes: types.Processes{
+			"web": {
+				Name:       "web",
+				Command:    "serve",
+				WorkingDir: "/srv",
+				Replicas:   2,
+				MetricsProbe: &metrics.UsageProbe{
+					Exec: &health.ExecProbe{Command: "usage {{.PC_REPLICA_NUM}}"},
+				},
+			},
+		},
+	}
+	assignDefaultProcessValues(p)
+	cloneReplicas(p)
+	copyWorkingDirToProbes(p)
+	if err := renderTemplates(p); err != nil {
+		t.Fatalf("renderTemplates() error = %v", err)
+	}
+	for name, want := range map[string]string{"web-0": "usage 0", "web-1": "usage 1"} {
+		probe := p.Processes[name].MetricsProbe
+		if probe.Exec.Command != want {
+			t.Errorf("%s: command = %q, want %q", name, probe.Exec.Command, want)
+		}
+		if probe.Exec.WorkingDir != "/srv" {
+			t.Errorf("%s: working_dir = %q, want /srv", name, probe.Exec.WorkingDir)
+		}
+	}
+}
+
+func Test_metricsProbeCommandRenderingOptOut(t *testing.T) {
+	const cmd = "docker stats --format '{{.MemUsage}}'"
+	p := &types.Project{
+		Processes: types.Processes{
+			"web": {
+				Name:                    "web",
+				DisableCommandRendering: true,
+				MetricsProbe:            &metrics.UsageProbe{Exec: &health.ExecProbe{Command: cmd}},
+			},
+		},
+	}
+	if err := renderTemplates(p); err != nil {
+		t.Fatalf("renderTemplates() error = %v", err)
+	}
+	if got := p.Processes["web"].MetricsProbe.Exec.Command; got != cmd {
+		t.Errorf("command = %q, want it unrendered", got)
 	}
 }
