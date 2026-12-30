@@ -2,6 +2,7 @@ package health
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"sync"
 	"testing"
@@ -121,6 +122,56 @@ func TestProber_getHttpChecker(t *testing.T) {
 				t.Errorf("Probe.getHttpChecker diff = %s", cmp.Diff(got, tt.want))
 			}
 		})
+	}
+}
+
+func TestProber_httpCheckerSendsHostHeader(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "app.example.com" {
+			t.Errorf("redirect to another address got Host %q", r.Host)
+		}
+	}))
+	defer other.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "app.example.com" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		switch r.URL.Path {
+		case "/relative":
+			http.Redirect(w, r, "/", http.StatusFound)
+		case "/other":
+			http.Redirect(w, r, other.URL, http.StatusFound)
+		}
+	}))
+	defer server.Close()
+	addr, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, header := range []string{"Host", "host"} {
+		for _, path := range []string{"/", "/relative", "/other"} {
+			t.Run(header+" "+path, func(t *testing.T) {
+				probe := Probe{HttpGet: &HttpProbe{
+					Host:    addr.Hostname(),
+					Port:    addr.Port(),
+					Path:    path,
+					Headers: map[string]string{header: "app.example.com"},
+				}}
+				p, err := New("http", probe, nil, *command.DefaultShellConfig(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checker, err := p.getHttpChecker()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := checker.Status(); err != nil {
+					t.Errorf("probe with a Host header failed: %v", err)
+				}
+			})
+		}
 	}
 }
 
