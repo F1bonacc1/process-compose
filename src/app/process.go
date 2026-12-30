@@ -966,10 +966,10 @@ func (p *Process) handleOutput(pipe io.ReadCloser, output string, handler func(m
 		line, err := reader.ReadString('\n')
 		// On an error, line holds the text after the last newline, if any.
 		if line != "" {
-			if p.procConf.ReadyLogLine != "" && strings.Contains(line, p.procConf.ReadyLogLine) {
-				p.onReadyLogLine()
-			}
 			if err == nil {
+				if p.procConf.ReadyLogLine != "" && strings.Contains(line, p.procConf.ReadyLogLine) {
+					p.onReadyLogLine()
+				}
 				// An unterminated line can be the password prompt itself.
 				p.checkElevatedProcOutput(line)
 			}

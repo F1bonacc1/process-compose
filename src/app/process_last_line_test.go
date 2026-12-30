@@ -4,11 +4,15 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
+	"github.com/f1bonacc1/process-compose/src/command"
 	"github.com/f1bonacc1/process-compose/src/types"
 )
 
@@ -50,12 +54,87 @@ func TestHandleOutput_LastLine(t *testing.T) {
 	}
 }
 
+// The text after the last newline is passed on once the output closes, which is
+// too late to report the process as ready.
 func TestReadyLogLine_LastLineWithoutNewline(t *testing.T) {
 	p := newReadyLineProcess(t, false, types.ProcessHealthUnknown)
 
-	readOutput(p, strings.NewReader("starting\nFDBD joined cluster."))
+	got := readOutput(p, strings.NewReader("starting\nFDBD joined cluster."))
 
-	assertLogReady(t, p)
+	if want := []string{"starting", "FDBD joined cluster."}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if p.procLogReadyCtx.Err() != nil {
+		t.Error("an unterminated ready line released process_log_ready dependents")
+	}
+	if p.procState.Health != types.ProcessHealthUnknown {
+		t.Errorf("Health = %q, want %q", p.procState.Health, types.ProcessHealthUnknown)
+	}
+}
+
+// Stopping a process closes its output, so an unterminated ready line arrives
+// after the stop has reset Health. It must not make the stopped process ready.
+func TestReadyLogLine_StoppedWithoutNewline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipping on Windows: the process uses a POSIX trap")
+	}
+	printed := filepath.Join(t.TempDir(), "printed")
+	shell := command.DefaultShellConfig()
+	runner, err := NewProjectRunner(&ProjectOpts{project: &types.Project{
+		ShellConfig: shell,
+		Processes: map[string]types.ProcessConfig{
+			"db": {
+				Name:        "db",
+				ReplicaName: "db",
+				Executable:  shell.ShellCommand,
+				Args: []string{shell.ShellArgument,
+					"trap 'exit 0' TERM; printf 'joined cluster'; touch " + printed + "; while :; do sleep 0.1; done"},
+				ReadyLogLine: "joined cluster",
+			},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = runner.Run()
+	}()
+	t.Cleanup(func() {
+		_ = runner.ShutDownProject()
+		<-done
+	})
+
+	if !waitFor(5*time.Second, func() bool {
+		_, err := os.Stat(printed)
+		return err == nil
+	}) {
+		t.Fatal("db did not print its ready line")
+	}
+	if err := runner.StopProcess("db"); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+
+	// handleOutput checks for the ready line before it passes the line on. The
+	// shell may also log that its sleep was terminated.
+	if !waitFor(5*time.Second, func() bool {
+		lines, err := runner.GetProcessLog("db", 0, 0)
+		return err == nil && slices.Contains(lines, "joined cluster")
+	}) {
+		t.Fatal("the unterminated line did not reach the process log")
+	}
+	state, err := runner.GetProcessState("db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != types.ProcessStateCompleted || state.ExitCode != 0 {
+		t.Errorf("Status = %q, ExitCode = %d, want %q and 0", state.Status, state.ExitCode, types.ProcessStateCompleted)
+	}
+	if state.Health != types.ProcessHealthUnknown || state.IsReady() {
+		t.Errorf("Health = %q, IsReady = %t, want %q and false", state.Health, state.IsReady(), types.ProcessHealthUnknown)
+	}
 }
 
 // A password prompt has no newline. If the process ends there, the password
