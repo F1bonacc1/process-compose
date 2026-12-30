@@ -264,9 +264,7 @@ func waitForProjectAndServer(useLogger bool, runner *app.ProjectRunner, project 
 		return err
 	}
 	// Blocks until shutdown.
-	if err = runProject(runner); err != nil {
-		return err
-	}
+	runErr := runProject(runner)
 
 	// Stop MCP server
 	if err := mcpManager.Stop(); err != nil {
@@ -278,11 +276,11 @@ func waitForProjectAndServer(useLogger bool, runner *app.ProjectRunner, project 
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {
-			return err
+			return errors.Join(runErr, err)
 		}
 	}
 
-	return nil
+	return runErr
 }
 
 func getClient() *client.PcClient {

@@ -37,7 +37,6 @@ func StartHttpServerWithUnixSocket(useLogger bool, unixSocket string, project ap
 
 	go func() {
 		defer listener.Close()
-		defer os.Remove(unixSocket)
 
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Fatal().Err(err).Msgf("start UDS http server on %s failed", unixSocket)

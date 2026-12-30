@@ -61,7 +61,6 @@ func runProject(runner *app.ProjectRunner) error {
 	if *pcFlags.KeepProjectOn {
 		runner.WaitForProjectShutdown()
 	}
-	os.Remove(*pcFlags.UnixSocketPath)
 	log.Info().Msg("Thank you for using process-compose")
 	return err
 }
