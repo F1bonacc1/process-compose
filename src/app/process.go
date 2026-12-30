@@ -965,6 +965,17 @@ func (p *Process) handleOutput(pipe io.ReadCloser, output string, handler func(m
 	reader := bufio.NewReader(pipe)
 	for {
 		line, err := reader.ReadString('\n')
+		// On an error, line holds the text after the last newline, if any.
+		if line != "" {
+			if err == nil {
+				if p.procConf.ReadyLogLine != "" && strings.Contains(line, p.procConf.ReadyLogLine) {
+					p.onReadyLogLine()
+				}
+				// An unterminated line can be the password prompt itself.
+				p.checkElevatedProcOutput(line)
+			}
+			handler(strings.TrimSuffix(line, "\n"))
+		}
 		if err != nil {
 			if err == io.EOF {
 				break
@@ -979,11 +990,6 @@ func (p *Process) handleOutput(pipe io.ReadCloser, output string, handler func(m
 				Msgf("error reading from %s", output)
 			break
 		}
-		if p.procConf.ReadyLogLine != "" && strings.Contains(line, p.procConf.ReadyLogLine) {
-			p.onReadyLogLine()
-		}
-		p.checkElevatedProcOutput(line)
-		handler(strings.TrimSuffix(line, "\n"))
 	}
 	close(done)
 }
