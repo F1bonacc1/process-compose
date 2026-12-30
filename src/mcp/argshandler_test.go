@@ -131,6 +131,22 @@ func TestSubstituteArguments(t *testing.T) {
 			want:    "seq 2000000",
 			wantErr: false,
 		},
+		{
+			name:    "string value containing a placeholder",
+			input:   "git show @{ref}",
+			args:    map[string]any{"ref": "HEAD@{1}"},
+			argDefs: []types.MCPArgument{{Name: "ref", Type: types.MCPArgTypeString}},
+			want:    `git show "HEAD@{1}"`,
+			wantErr: false,
+		},
+		{
+			name:    "value of the wrong type",
+			input:   "head -n @{count}",
+			args:    map[string]any{"count": "ten"},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "head -n @{count}",
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {

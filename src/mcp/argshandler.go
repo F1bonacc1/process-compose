@@ -33,6 +33,8 @@ func SubstituteArguments(input string, args map[string]any, argDefs []types.MCPA
 
 	// Track if we have any unmatched required arguments
 	var missingArgs []string
+	// Track the first value that doesn't fit its argument type
+	var formatErr error
 
 	// Find and replace argument patterns
 	pattern := regexp.MustCompile(`@\{([^}]+)\}`)
@@ -85,7 +87,9 @@ func SubstituteArguments(input string, args map[string]any, argDefs []types.MCPA
 		def := argDefLookup[argName]
 		formatted, err := formatArgValue(value, def.Type)
 		if err != nil {
-			// Return unchanged on error, let validation handle it
+			if formatErr == nil {
+				formatErr = fmt.Errorf("invalid value for argument '%s': %w", argName, err)
+			}
 			return match
 		}
 
@@ -100,6 +104,10 @@ func SubstituteArguments(input string, args map[string]any, argDefs []types.MCPA
 	// Return error if any required arguments were missing
 	if len(missingArgs) > 0 {
 		return result, fmt.Errorf("missing required argument(s): %s", strings.Join(missingArgs, ", "))
+	}
+
+	if formatErr != nil {
+		return result, formatErr
 	}
 
 	return result, nil
