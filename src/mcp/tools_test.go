@@ -37,6 +37,13 @@ func TestHandleToolInvocation_Placeholders(t *testing.T) {
 			args:        map[string]any{"arg": "ten"},
 			wantErrText: "invalid value for argument 'arg'",
 		},
+		{
+			name:        "malformed placeholder in the command",
+			command:     "echo n=@{arg",
+			argType:     types.MCPArgTypeInteger,
+			args:        map[string]any{"arg": 5},
+			wantErrText: "malformed placeholder in 'echo n=@{arg'",
+		},
 	}
 
 	for _, tt := range tests {

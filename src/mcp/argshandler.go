@@ -39,6 +39,11 @@ func SubstituteArguments(input string, args map[string]any, argDefs []types.MCPA
 	// Find and replace argument patterns
 	pattern := regexp.MustCompile(`@\{([^}]+)\}`)
 
+	// Check the configured text before any values go in, since a value may contain "@{"
+	if strings.Contains(pattern.ReplaceAllString(result, " "), "@{") {
+		return input, fmt.Errorf("malformed placeholder in '%s'", input)
+	}
+
 	result = pattern.ReplaceAllStringFunc(result, func(match string) string {
 		content := match[2 : len(match)-1] // Remove @{ and }
 

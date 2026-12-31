@@ -147,6 +147,30 @@ func TestSubstituteArguments(t *testing.T) {
 			want:    "head -n @{count}",
 			wantErr: true,
 		},
+		{
+			name:    "placeholder without closing brace",
+			input:   "echo n=@{count",
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "echo n=@{count",
+			wantErr: true,
+		},
+		{
+			name:    "placeholder without a name",
+			input:   "echo n=@{}",
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "echo n=@{}",
+			wantErr: true,
+		},
+		{
+			name:    "malformed placeholder next to a valid and an escaped one",
+			input:   `echo '\@{name}' @{count} @{count`,
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    `echo '\@{name}' @{count} @{count`,
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
