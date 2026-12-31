@@ -197,6 +197,46 @@ func TestProcessStop(t *testing.T) {
 		}
 	})
 
+	t.Run("failures", func(t *testing.T) {
+		tests := []struct {
+			name   string
+			result map[string]string
+			want   string
+		}{
+			{
+				name:   "some stopped",
+				result: map[string]string{"a": "ok", "b": "process b does not exist"},
+				want:   `{"a":"ok","b":"process b does not exist"}`,
+			},
+			{
+				name:   "none stopped",
+				result: map[string]string{"a": "process a is not running"},
+				want:   `{"a":"process a is not running"}`,
+			},
+			{
+				name: "no result",
+				want: "failed to stop processes: boom",
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				s := newTestServer(&fakeRunner{stopResult: tt.result, stopErr: errors.New("boom")})
+				res, err := s.handleProcessStop(context.Background(), callRequest(map[string]any{
+					"names": []any{"a", "b"},
+				}))
+				if err != nil {
+					t.Fatalf("unexpected err: %v", err)
+				}
+				if !resultIsError(res) {
+					t.Error("expected a tool error")
+				}
+				if got := resultText(res); got != tt.want {
+					t.Errorf("got %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
 	t.Run("missing names", func(t *testing.T) {
 		runner := &fakeRunner{}
 		s := newTestServer(runner)
