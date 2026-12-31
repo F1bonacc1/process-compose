@@ -241,7 +241,7 @@ When enabled, the MCP server starts even if no process has an `mcp:` section, an
 | Tool | Description | Arguments |
 | ---- | ----------- | --------- |
 | `pc_process_start` | Start a process | `name: string` |
-| `pc_process_stop` | Stop one or more processes | `names: array<string>` |
+| `pc_process_stop` | Stop one or more processes. Returns `ok` or the error for each one | `names: array<string>` |
 | `pc_process_restart` | Restart a process | `name: string` |
 | `pc_process_scale` | Scale a process to a replica count | `name: string`, `scale: integer` |
 | `pc_process_get` | Get the state of a single process | `name: string` |

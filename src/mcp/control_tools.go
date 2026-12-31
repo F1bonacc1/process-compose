@@ -34,7 +34,7 @@ func (s *Server) registerProcessControlTools() {
 
 	s.addTool(
 		mcp.NewTool(controlToolPrefix+"process_stop",
-			mcp.WithDescription("Stop one or more running processes by name."),
+			mcp.WithDescription("Stop one or more running processes by name. Returns \"ok\" or the error for each process."),
 			mcp.WithArray("names",
 				mcp.Description("Process names to stop"),
 				mcp.Required(),
@@ -169,10 +169,16 @@ func (s *Server) handleProcessStop(_ context.Context, req mcp.CallToolRequest) (
 		return mcp.NewToolResultError("names must contain at least one process"), nil
 	}
 	stopped, err := s.runner.StopProcesses(names)
-	if err != nil {
+	if err == nil {
+		return mcp.NewToolResultJSON(stopped)
+	}
+	if len(stopped) == 0 {
 		return mcp.NewToolResultErrorf("failed to stop processes: %v", err), nil
 	}
-	return mcp.NewToolResultJSON(stopped)
+	// Some of the processes may have stopped, so tell the client what happened to each one.
+	result := mcp.NewToolResultStructuredOnly(stopped)
+	result.IsError = true
+	return result, nil
 }
 
 func (s *Server) handleProcessRestart(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
