@@ -46,16 +46,6 @@ func (s *Server) handleToolInvocation(processName string, request mcp.CallToolRe
 		return mcp.NewToolResultErrorf("failed to substitute arguments: %v", err), nil
 	}
 
-	// Check if substitution actually happened by looking for remaining @{...} patterns
-	if strings.Contains(modifiedProc.Command, "@{") {
-		log.Error().
-			Str("process", processName).
-			Str("command", modifiedProc.Command).
-			Interface("args", args).
-			Msg("Command still contains unsubstituted @{...} placeholders - check argument names match")
-		return mcp.NewToolResultError("command contains unsubstituted placeholders - check that argument names in the request match those defined in the configuration"), nil
-	}
-
 	// Log the substituted command for debugging
 	log.Debug().
 		Str("process", processName).

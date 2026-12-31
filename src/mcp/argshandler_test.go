@@ -131,6 +131,46 @@ func TestSubstituteArguments(t *testing.T) {
 			want:    "seq 2000000",
 			wantErr: false,
 		},
+		{
+			name:    "string value containing a placeholder",
+			input:   "git show @{ref}",
+			args:    map[string]any{"ref": "HEAD@{1}"},
+			argDefs: []types.MCPArgument{{Name: "ref", Type: types.MCPArgTypeString}},
+			want:    `git show "HEAD@{1}"`,
+			wantErr: false,
+		},
+		{
+			name:    "value of the wrong type",
+			input:   "head -n @{count}",
+			args:    map[string]any{"count": "ten"},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "head -n @{count}",
+			wantErr: true,
+		},
+		{
+			name:    "placeholder without closing brace",
+			input:   "echo n=@{count",
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "echo n=@{count",
+			wantErr: true,
+		},
+		{
+			name:    "placeholder without a name",
+			input:   "echo n=@{}",
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    "echo n=@{}",
+			wantErr: true,
+		},
+		{
+			name:    "malformed placeholder next to a valid and an escaped one",
+			input:   `echo '\@{name}' @{count} @{count`,
+			args:    map[string]any{"count": 5},
+			argDefs: []types.MCPArgument{{Name: "count", Type: types.MCPArgTypeInteger}},
+			want:    `echo '\@{name}' @{count} @{count`,
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
